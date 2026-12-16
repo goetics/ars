@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
@@ -86,23 +87,69 @@ SKIP_SCAN_SUFFIXES: frozenset[str] = frozenset(
 )
 
 SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("openrouter_or_openai_key", re.compile(r"\bsk-(?:or-v1|proj|live)-[A-Za-z0-9_-]{16,}\b")),
+    (
+        "openrouter_or_openai_key",
+        re.compile(r"\bsk-(?:(?:or-v1|proj|live|svcacct)-[A-Za-z0-9_-]{16,}|[A-Za-z0-9]{40,})\b"),
+    ),
     ("anthropic_key", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{16,}\b")),
+    ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
     ("aws_access_key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("github_token", re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b")),
-    ("slack_token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{16,}\b")),
+    ("github_token", re.compile(r"\b(?:gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b")),
+    ("gitlab_token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b")),
+    ("huggingface_token", re.compile(r"\bhf_[A-Za-z0-9]{30,}\b")),
+    ("slack_token", re.compile(r"\bxox[baprsce]-[A-Za-z0-9-]{16,}\b")),
+    ("jwt_token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")),
     ("pem_private_key", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
-    ("user_home_path", re.compile(r"(?<![A-Za-z0-9_])/(?:home|Users)/[A-Za-z0-9._-]+/")),
+    ("user_home_path", re.compile(r"(?<![A-Za-z0-9_])/(?:home|Users)/[A-Za-z0-9._-]+(?:/|\b)")),
     (
         "internal_corporate_hostname",
-        re.compile(r"\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\.(?:corp|internal|intranet|lan|localdomain)\b"),
+        re.compile(
+            r"\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\."
+            r"(?:corp|internal|intranet|lan|local|localdomain|home\.arpa|ts\.net)\b"
+        ),
+    ),
+    (
+        "private_ipv4",
+        re.compile(
+            r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+            r"|192\.168\.\d{1,3}\.\d{1,3}"
+            r"|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
+            r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})\b"
+        ),
     ),
 )
 
 EMAIL_RE = re.compile(r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,}))\b")
-URL_RE = re.compile(r"https?://[^\s)>\]\"'`]+")
+URL_RE = re.compile(
+    r"(?i)(?:\b[a-z][a-z0-9+.-]*://[^\s)>\"'`]+"
+    r"|(?<![A-Za-z0-9_:/\\])//[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?(?:/[^\s)>\"'`]*)?)"
+)
+ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff]")
+CONFUSABLE_TRANS = str.maketrans(
+    {
+        "\u0430": "a",
+        "\u0435": "e",
+        "\u043e": "o",
+        "\u0440": "p",
+        "\u0441": "c",
+        "\u0445": "x",
+        "\u0443": "y",
+        "\u0456": "i",
+        "\u0455": "s",
+        "\u0458": "j",
+        "\u04cf": "l",
+        "\u03b1": "a",
+        "\u03b5": "e",
+        "\u03bf": "o",
+        "\u03c1": "p",
+        "\u03bd": "v",
+    }
+)
+TOKEN_RUN_RE = re.compile(r"[a-z0-9][a-z0-9_-]{2,}")
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]{2,}")
-MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)\s]+)?\)")
+MD_LINK_RE = re.compile(r"\[[^\]]+\]\(<?([^)#>\s]+)(?:#([^)>\s]+))?>?\)")
+MD_REF_LINK_RE = re.compile(r"^\s*\[[^\]]+\]:\s*<?([^#\s>]+)(?:#([^\s>]+))?>?", re.MULTILINE)
+MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 BACKTICK_PATH_RE = re.compile(
     r"`((?:models|blueprints|patterns|harnesses|audits|reports)/[A-Za-z0-9._/-]+\.(?:md|toml|json))`"
 )
@@ -145,14 +192,38 @@ def _check_roles_not_banned(roles_cfg: RolesConfig, banlist_cfg: BanlistConfig) 
     return errors
 
 
-def extract_skill_paths(skill_text: str) -> tuple[str, ...]:
-    found: list[str] = []
-    for match in MD_LINK_RE.finditer(skill_text):
-        target = match.group(1).strip()
-        if not target.startswith(("http://", "https://", "mailto:")):
-            found.append(target)
-    found.extend(match.group(1).strip() for match in BACKTICK_PATH_RE.finditer(skill_text))
+def _extract_skill_links(skill_text: str) -> tuple[tuple[str, str | None], ...]:
+    found: list[tuple[str, str | None]] = []
+    for pattern in (MD_LINK_RE, MD_REF_LINK_RE):
+        for match in pattern.finditer(skill_text):
+            target = match.group(1).strip()
+            anchor = match.group(2).strip() if match.group(2) else None
+            if not target.lower().startswith(("http://", "https://", "mailto:")):
+                found.append((target, anchor))
+    found.extend((match.group(1).strip(), None) for match in BACKTICK_PATH_RE.finditer(skill_text))
     return tuple(dict.fromkeys(found))
+
+
+def extract_skill_paths(skill_text: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(target for target, _ in _extract_skill_links(skill_text)))
+
+
+def _markdown_heading_anchors(md_text: str) -> set[str]:
+    anchors: set[str] = set()
+    counts: dict[str, int] = {}
+    for line in md_text.splitlines():
+        match = MD_HEADING_RE.match(line)
+        if not match:
+            continue
+        heading = match.group(1).strip().lower()
+        slug = re.sub(r"[^\w\s-]", "", heading)
+        slug = re.sub(r"\s+", "-", slug).strip("-")
+        if not slug:
+            continue
+        seen = counts.get(slug, 0)
+        counts[slug] = seen + 1
+        anchors.add(slug if seen == 0 else f"{slug}-{seen}")
+    return anchors
 
 
 def _check_skill_routing(repo_root: Path) -> tuple[int, list[str]]:
@@ -162,21 +233,28 @@ def _check_skill_routing(repo_root: Path) -> tuple[int, list[str]]:
         return 0, ["missing root SKILL.md router"]
 
     skill_text = skill_path.read_text(encoding="utf-8")
-    referenced = extract_skill_paths(skill_text)
+    link_pairs = _extract_skill_links(skill_text)
+    referenced = tuple(dict.fromkeys(target for target, _ in link_pairs))
     if not referenced:
         errors.append("SKILL.md does not reference any target files")
 
     resolved_rel: set[str] = set()
-    for ref in referenced:
+    anchor_cache: dict[Path, set[str]] = {}
+    for ref, anchor in link_pairs:
         candidate = (repo_root / ref).resolve()
         try:
             rel = candidate.relative_to(repo_root.resolve())
         except ValueError:
             errors.append(f"SKILL.md path {ref!r} escapes repository root")
             continue
-        if not candidate.exists():
-            errors.append(f"SKILL.md references non-existent path {ref!r}")
+        if not candidate.is_file():
+            errors.append(f"SKILL.md references non-existent or non-file path {ref!r}")
             continue
+        if anchor is not None and candidate.suffix.lower() == ".md":
+            if candidate not in anchor_cache:
+                anchor_cache[candidate] = _markdown_heading_anchors(candidate.read_text(encoding="utf-8"))
+            if anchor.lower() not in anchor_cache[candidate]:
+                errors.append(f"SKILL.md anchor #{anchor!r} not found in {ref!r}")
         resolved_rel.add(rel.as_posix())
 
     required_targets: list[str] = ["models/roles.toml", "models/banlist.toml"]
@@ -222,11 +300,24 @@ def _check_markdown_budgets(repo_root: Path) -> tuple[int, list[str]]:
     return checked, errors
 
 
+def _line_matches_forbidden_token(line: str) -> bool:
+    cleaned = ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFKC", line)).lower().translate(CONFUSABLE_TRANS)
+    for run_match in TOKEN_RUN_RE.finditer(cleaned):
+        compact = run_match.group(0).replace("_", "").replace("-", "")
+        n = len(compact)
+        if n < 3:
+            continue
+        max_win = min(n, 24)
+        for start in range(n):
+            for end in range(start + 3, min(n, start + max_win) + 1):
+                digest = hashlib.sha256(compact[start:end].encode("utf-8")).hexdigest()
+                if digest in FORBIDDEN_TOKEN_SHA256:
+                    return True
+    return False
+
+
 def _scan_file_for_leaks(path: Path, rel_posix: str) -> list[str]:
     errors: list[str] = []
-    # Skip provider_snapshot.json URL host restrictions because public model descriptions from
-    # OpenRouter's /api/v1/models endpoint only carry model IDs and numeric fields written by us,
-    # while still scanning it for secrets, emails, paths, and forbidden tokens.
     text = path.read_text(encoding="utf-8")
     for lineno, line in enumerate(text.splitlines(), 1):
         loc = f"{rel_posix}:{lineno}"
@@ -241,15 +332,22 @@ def _scan_file_for_leaks(path: Path, rel_posix: str) -> list[str]:
 
         for url_match in URL_RE.finditer(line):
             raw_url = url_match.group(0).rstrip(".,;:")
-            host = (urllib.parse.urlsplit(raw_url).hostname or "").lower()
+            if "[" not in raw_url:
+                raw_url = raw_url.rstrip("]")
+            try:
+                parsed = urllib.parse.urlsplit(raw_url)
+                host = (parsed.hostname or "").lower()
+            except ValueError as err:
+                errors.append(f"{loc}: malformed URL {raw_url!r} ({err})")
+                continue
+            if "\\" in parsed.netloc or "@" in parsed.netloc:
+                errors.append(f"{loc}: URL authority contains forbidden userinfo or backslash in {raw_url!r}")
+                continue
             if host and host not in ALLOWED_URL_HOSTS:
                 errors.append(f"{loc}: non-allowlisted URL host {host!r} in {raw_url!r}")
 
-        for word_match in WORD_RE.finditer(line):
-            token = word_match.group(0).lower()
-            digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
-            if digest in FORBIDDEN_TOKEN_SHA256:
-                errors.append(f"{loc}: matched forbidden proprietary/employer token hash")
+        if _line_matches_forbidden_token(line):
+            errors.append(f"{loc}: matched forbidden proprietary/employer token hash")
 
     return errors
 

@@ -5,6 +5,11 @@
 *.key
 *.sops.yaml
 config.toml
+kubeconfig
+*.kubeconfig
+*.local
+go.work
+go.work.sum
 
 # Python and tool caches
 .venv/

@@ -2,8 +2,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from goetics.catalog import load_banlist_config, load_roles_config
-from goetics.scanner import FileScope, render_drift_report_markdown, scan_repository
+from goetics.cli import main
+from goetics.scanner import (
+    FileScope,
+    _strip_inline_comment,
+    render_drift_report_markdown,
+    scan_repository,
+)
 
 
 def test_scanner_detects_stale_slugs_missing_guards_and_respects_exclusions(tmp_path: Path) -> None:
@@ -51,11 +59,119 @@ def test_scanner_detects_stale_slugs_missing_guards_and_respects_exclusions(tmp_
     test_slugs = {f.matched_slug for f in result.slug_findings if f.scope == FileScope.TEST_OR_FIXTURE}
     assert test_slugs == {"gpt-5-5"}
 
-    assert len(result.parameter_findings) == 1
-    assert "require_parameters" in result.parameter_findings[0].issue
+    assert len(result.parameter_findings) == 2
+    assert any("require_parameters" in f.issue for f in result.parameter_findings)
+    assert any("data_collection" in f.issue for f in result.parameter_findings)
 
     md = render_drift_report_markdown((result,))
     assert "`sample_app`" in md
     assert "`google/gemini-2.5-flash`" in md
     assert "`gpt-4o`" not in md
     assert "`claude-3-5-sonnet`" not in md
+
+
+def _write_repo(tmp_path: Path, files: dict[str, str]) -> Path:
+    root = tmp_path / "repo"
+    for rel, content in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    return root
+
+
+def test_scanner_enforces_per_file_require_parameters_and_data_collection(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    roles_cfg = load_roles_config(repo_root / "models" / "roles.toml")
+    banlist_cfg = load_banlist_config(repo_root / "models" / "banlist.toml")
+    call = 'requests.post("https://openrouter.ai/api/v1/chat/completions", json=body)\n'
+
+    # Another file mentioning require_parameters must not mask an unguarded client.
+    r1 = _write_repo(tmp_path / "c1", {"src/a.py": call, "src/b.py": "# TODO require_parameters\n"})
+    res1 = scan_repository(r1, roles_cfg, banlist_cfg)
+    assert {p.relative_path for p in res1.parameter_findings} == {"src/a.py"}
+    assert any("require_parameters" in p.issue for p in res1.parameter_findings)
+    assert any("data_collection" in p.issue for p in res1.parameter_findings)
+
+    # require_parameters=False or comment-only mention must still be flagged.
+    r2 = _write_repo(
+        tmp_path / "c2",
+        {"src/a.py": 'body={"provider":{"require_parameters": False, "data_collection": "deny"}}\n' + call},
+    )
+    assert any(
+        "require_parameters" in p.issue
+        for p in scan_repository(r2, roles_cfg, banlist_cfg).parameter_findings
+    )
+
+    r3 = _write_repo(tmp_path / "c3", {"src/a.py": "# require_parameters\n" + call})
+    assert any(
+        "require_parameters" in p.issue
+        for p in scan_repository(r3, roles_cfg, banlist_cfg).parameter_findings
+    )
+
+    # OpenAI SDK client pointing at OpenRouter base_url is also detected.
+    r4 = _write_repo(
+        tmp_path / "c4",
+        {
+            "src/a.py": (
+                'OpenAI(base_url="https://openrouter.ai/api/v1")'
+                ".chat.completions.create(model=m, response_format=f)\n"
+            )
+        },
+    )
+    assert scan_repository(r4, roles_cfg, banlist_cfg).parameter_findings
+
+
+def test_scanner_handles_multiline_strings_raw_strings_yaml_and_extended_filetypes(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    roles_cfg = load_roles_config(repo_root / "models" / "roles.toml")
+    banlist_cfg = load_banlist_config(repo_root / "models" / "banlist.toml")
+    banned_slug = "anthropic/claude-3-opus"
+
+    # Go raw strings keep // inside backticks, while stripping comments after backticks.
+    assert banned_slug in _strip_inline_comment(f"x = `see // {banned_slug}`", ".go")
+    assert banned_slug not in _strip_inline_comment(f're := `a"b` // {banned_slug}', ".go")
+    # YAML only strips # preceded by whitespace.
+    assert banned_slug in _strip_inline_comment(f"model: x#y {banned_slug}", ".yaml")
+
+    # Python triple-quoted string starting with #, token-named code modules, docs/*.py, Dockerfile, .golden, etc.
+    root = _write_repo(
+        tmp_path,
+        {
+            "src/a.py": f'P = """\n# default: {banned_slug}\n"""\n',
+            "src/tokens.py": f'M = "{banned_slug}"\n',
+            "src/pkg/docs/gen.py": f'M = "{banned_slug}"\n',
+            "src/b.mjs": f'const m = "{banned_slug}"\n',
+            "src/c.rs": f'let m = "{banned_slug}";\n',
+            "db/seed.sql": "insert into m values ('anthropic/claude-3-opus');\n",
+            "Dockerfile": f"ENV MODEL={banned_slug}\n",
+            "testdata/out.golden": f"{banned_slug}\n",
+            "prices.yaml": f"{banned_slug}: 1\n",
+        },
+    )
+    res = scan_repository(root, roles_cfg, banlist_cfg)
+    found_paths = {f.relative_path for f in res.slug_findings}
+    assert found_paths == {
+        "src/a.py",
+        "src/tokens.py",
+        "src/pkg/docs/gen.py",
+        "src/b.mjs",
+        "src/c.rs",
+        "db/seed.sql",
+        "Dockerfile",
+        "testdata/out.golden",
+        "prices.yaml",
+    }
+    assert any(f.relative_path == "src/pkg/docs/gen.py" for f in res.runtime_slug_findings)
+    assert any(
+        f.relative_path == "testdata/out.golden" and f.scope == FileScope.TEST_OR_FIXTURE
+        for f in res.slug_findings
+    )
+    assert any(
+        f.relative_path == "prices.yaml" and f.scope == FileScope.PRICING_OR_CATALOG
+        for f in res.slug_findings
+    )
+
+    # CLI --fail-on-drift exits with code 1 when runtime drift exists.
+    with pytest.raises(SystemExit) as exc:
+        main(["--repo-root", str(repo_root), "scan-repo", str(root), "--fail-on-drift"])
+    assert exc.value.code == 1

@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from goetics.catalog import (
+    load_banlist_config,
     load_provider_snapshot,
     load_roles_config,
     parse_openrouter_catalog,
@@ -220,3 +221,75 @@ def test_cli_sync_models_from_source_file(tmp_path: Path, capsys: pytest.Capture
     assert out["errors"] == []
     loaded = load_provider_snapshot(models_dir / "provider_snapshot.json")
     assert "openai/gpt-6.1-terra" in loaded.models
+
+
+@pytest.mark.parametrize(
+    "slug",
+    [
+        "anthropic/claude-opus-4.8:batch",
+        "google/gemini-3.7-flash:batch",
+        "deepseek/deepseek-v4.1-flash:batch",
+        "deepseek/deepseek-v4.1-flash-1017:tee",
+        "anthropic/claude-3.5-sonnet",
+        "anthropic/claude-sonnet-4",
+        "claude-opus-4",
+        "anthropic/claude-opus-5",
+        "openai/gpt-4.1",
+        "openai/gpt-4.1-mini",
+        "openai/gpt-5.6-terra",
+        "deepseek/deepseek-chat-v3-0324",
+        "deepseek-chat",
+        "google/gemini-3-flash-preview",
+        "publishers/google/models/gemini-2.5-pro",
+        "vertex_ai/gemini-2.5-pro",
+        "gemini-2.5-flash:generateContent",
+    ],
+)
+def test_banlist_catches_fossil_variants_without_flagging_code_identifiers(slug: str) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    banlist_cfg = load_banlist_config(repo_root / "models" / "banlist.toml")
+    assert any(rule.compiled.search(slug) for rule in banlist_cfg.rules), slug
+    assert not any(rule.compiled.search("x = o1 + o3") for rule in banlist_cfg.rules)
+    assert not any(rule.compiled.search("openai/gpt-5.6-cyber") for rule in banlist_cfg.rules)
+    assert not any(rule.compiled.search("anthropic/claude-opus-5.5") for rule in banlist_cfg.rules)
+
+
+def test_roles_strict_schema_and_cross_checks(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    raw_roles = (repo_root / "models" / "roles.toml").read_text(encoding="utf-8")
+
+    # Unknown keys and non-deny data_collection must be rejected.
+    for broken in (
+        raw_roles.replace("cross_family_preferred = true", "cross_family_prefered = true"),
+        raw_roles.replace('data_collection = "deny"', 'data_collection = "allow"'),
+    ):
+        bad_path = tmp_path / "roles.toml"
+        bad_path.write_text(broken, encoding="utf-8")
+        with pytest.raises((ValueError, TypeError)):
+            load_roles_config(bad_path)
+
+    # Live snapshot cross-checks catch forbid_temperature mismatch, same-family auditor,
+    # local_only OpenRouter leakage, and pinned_direct_slug mismatch.
+    snapshot = parse_openrouter_catalog(
+        {"data": _synthetic_openrouter_models()}, synced_at_utc="2026-12-16T00:00:00Z"
+    )
+    mutated = (
+        raw_roles.replace(
+            '[roles.neighborhood_synthesis]\nprimary = "thinkingmachines/inkling-2-small"\n'
+            'fallback = "openai/gpt-6.1-terra"\nsurface = "openrouter_chat"\neffort = "medium"\n'
+            "max_tokens = 16000\nrequire_parameters = true\nforbid_temperature = true",
+            '[roles.neighborhood_synthesis]\nprimary = "thinkingmachines/inkling-2-small"\n'
+            'fallback = "openai/gpt-6.1-terra"\nsurface = "openrouter_chat"\neffort = "medium"\n'
+            "max_tokens = 16000\nrequire_parameters = true\nforbid_temperature = false",
+        )
+        .replace('fallback = "anthropic/claude-opus-5.5"', 'fallback = "google/gemini-4-neon"')
+        .replace('primary = "qwen4-35b-a3b"', 'primary = "qwen/qwen4-35b-a3b"')
+        .replace('primary = "jev-1.14.0"', 'primary = "typesafe/jev-router"')
+    )
+    mutated_path = tmp_path / "mutated_roles.toml"
+    mutated_path.write_text(mutated, encoding="utf-8")
+    errors, _ = verify_roles_against_snapshot(load_roles_config(mutated_path), snapshot)
+    assert any("forbid_temperature=false" in err and "openai/gpt-6.1-terra" in err for err in errors)
+    assert any("cross-family separation" in err for err in errors)
+    assert any("egress_class='local_only'" in err for err in errors)
+    assert any("pinned_direct_slug" in err for err in errors)

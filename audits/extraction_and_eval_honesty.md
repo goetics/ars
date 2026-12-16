@@ -10,13 +10,13 @@ Distilled from `im-evals` (`reviews/review3/teardown*.md`, `reviews/reviewer2/pa
 
 - [ ] **Non-Empty Signal Assertions:** Every invariance, deduplication, or regression test asserts positive counts (`len(extracted) >= N`) before checking equality (`[] == []` and `0 == 0` are automatic audit failures).
 - [ ] **Real Scratch Stores & Protocol Fakes:** Verify zero `unittest.mock` towers hiding broken SQL constraints or serialization seams; DB tests run against real scratch SQLite/Postgres/DuckDB instances and typed `Protocol` fakes.
-- [ ] **Strict vs. Loose Substring Accounting (`C1`):** Quote-verification tests check exact whitespace-normalized substring containment first and report case/punctuation-stripped matches separately rather than hiding drift inside a `100%` loose pass rate.
+- [ ] **Strict vs. Loose Substring Accounting (`C1`):** Quote-verification tests check exact containment after whitespace normalization only first and report case/punctuation-stripped matches separately rather than hiding drift inside a `100%` loose pass rate.
 
 ## Gate 2 — Silent Fallbacks, Sub-Provider Drift & Truncation Masking
 
-- [ ] **OpenRouter Parameter & Modality Guards:** Every structured `/chat/completions` client sends `provider.require_parameters = true`, `provider.data_collection = "deny"`, and `usage.include = true`, avoids schema-less `:batch` or `gemini-nano-banana-*` image-gen slugs, and omits `temperature` on reasoning models (`claude-opus-5.5`, `gpt-6.1-terra`, `gpt-6.2-sol`).
+- [ ] **OpenRouter Parameter & Modality Guards:** Every OpenRouter `/chat/completions` client sends `provider.data_collection = "deny"` and `usage.include = true`, sends `provider.require_parameters = true` whenever `response_format` is set (dropped only on an explicit schema-in-prompt fallback), avoids schema-less `:batch` or `gemini-nano-banana-*` image-gen slugs, and omits `temperature` on reasoning models (`claude-opus-5.5`, `gpt-6.1-terra`, `gpt-6.2-sol`).
 - [ ] **Reasoning Budget & Body-Error Checks:** OpenRouter `max_tokens` leaves headroom for thinking (`>= 32000` for medium-effort extraction) and inspects `HTTP 200` JSON bodies lacking `"choices"` for upstream `5xx/429` provider failures.
-- [ ] **No Silent Field or Paid-Retry Swallowing:** Flag code that silently substitutes an empty synthesized `statement` with `gist`, clamps invalid numbers via `max(1.0, x)` instead of raising `ValueError`, or retries failed JSON responses without accumulating `spent += usage.cost` (`err.cost_usd`) against budget caps.
+- [ ] **No Silent Field or Paid-Retry Swallowing:** Flag code that silently substitutes an empty synthesized `statement` with `gist` (unless documented and counted), clamps invalid numbers via `max(1.0, x)` instead of raising `ValueError`, or retries failed JSON responses without accumulating `spent += usage.cost` (`err.cost_usd`) against budget caps.
 
 ## Gate 3 — Condensation Drift, Moving Anchors & Attribution Laundering
 

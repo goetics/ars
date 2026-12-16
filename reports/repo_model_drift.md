@@ -7,16 +7,16 @@ Only runtime, pricing-table, and test/fixture code/config files are scanned (zer
 
 | Repository | Files scanned | Runtime stale/unpinned | Pricing/test fossils | Missing `require_parameters` |
 |---|---:|---:|---:|---:|
-| `ideamachine` | 115 | 2 | 7 | 0 |
+| `ideamachine` | 192 | 2 | 7 | 0 |
 | `im-evals` | 1 | 0 | 0 | 0 |
-| `hearsay` | 64 | 0 | 0 | 0 |
-| `corral` | 21 | 0 | 0 | 0 |
-| `beanmachine` | 37 | 2 | 2 | 1 |
+| `hearsay` | 66 | 0 | 0 | 0 |
+| `corral` | 27 | 0 | 0 | 0 |
+| `beanmachine` | 57 | 2 | 2 | 2 |
 | `beanmachine-reports` | 2 | 0 | 0 | 0 |
-| `compa` | 9 | 2 | 0 | 0 |
-| `compa-engine` | 439 | 0 | 51 | 1 |
-| `compa-experts` | 25 | 0 | 0 | 0 |
-| `magicbeans` | 37 | 2 | 0 | 2 |
+| `compa` | 10 | 2 | 0 | 0 |
+| `compa-engine` | 443 | 0 | 55 | 2 |
+| `compa-experts` | 26 | 0 | 0 | 0 |
+| `magicbeans` | 42 | 2 | 0 | 4 |
 
 ## 1. Active runtime model drift (upgrade priority)
 
@@ -36,9 +36,13 @@ Only runtime, pricing-table, and test/fixture code/config files are scanned (zer
 | Repository | Client module | Finding |
 |---|---|---|
 | `beanmachine` | `src/beanmachine/llm.py:198` | OpenRouter /chat/completions client omits provider.require_parameters=true (sub-provider parameter routing unguarded) |
+| `beanmachine` | `src/beanmachine/llm.py:198` | OpenRouter client omits provider.data_collection="deny" |
 | `compa-engine` | `internal/model/openai/openai.go:180` | OpenRouter /chat/completions client omits provider.require_parameters=true (sub-provider parameter routing unguarded) |
+| `compa-engine` | `internal/model/openai/openai.go:180` | OpenRouter client omits provider.data_collection="deny" |
 | `magicbeans` | `src/magic_beans/corpus/extractor.py:126` | OpenRouter /chat/completions client omits provider.require_parameters=true (sub-provider parameter routing unguarded) |
+| `magicbeans` | `src/magic_beans/corpus/extractor.py:126` | OpenRouter client omits provider.data_collection="deny" |
 | `magicbeans` | `src/magic_beans/judge/evaluator.py:64` | OpenRouter /chat/completions client omits provider.require_parameters=true (sub-provider parameter routing unguarded) |
+| `magicbeans` | `src/magic_beans/judge/evaluator.py:64` | OpenRouter client omits provider.data_collection="deny" |
 
 ## 3. Pricing tables and test/fixture fossils
 
@@ -76,7 +80,9 @@ Only runtime, pricing-table, and test/fixture code/config files are scanned (zer
 | `compa-engine` | `internal/config/withmodel_test.go:22` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
 | `compa-engine` | `internal/invocations/invocations_test.go:117` | `test_or_fixture` | `gemini-3.1-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
 | `compa-engine` | `internal/invocations/invocations_test.go:153` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
+| `compa-engine` | `internal/invocations/invocations_test.go:157` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
 | `compa-engine` | `internal/invocations/render_test.go:40` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
+| `compa-engine` | `internal/invocations/testdata/render.golden:24` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
 | `compa-engine` | `internal/model/pricing/pricing_test.go:43` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
 | `compa-engine` | `internal/model/pricing/pricing_test.go:44` | `test_or_fixture` | `gemini-2.5-flash` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
 | `compa-engine` | `internal/model/pricing/pricing_test.go:45` | `test_or_fixture` | `gemini-2.5-pro` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |

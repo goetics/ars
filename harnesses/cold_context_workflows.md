@@ -12,7 +12,7 @@ flowchart LR
   A -- "Executable failing repros +<br/>Before/After metric table" --> F["Targeted Remediation & Regression Lock<br/>tests/test_adversarial_audit.py"]
 ```
 
-1. **Zero Shared Conversation State:** Launch `adversarial_auditor` (`gemini-4-carbon` or `gemini-4-neon` at `high`/`xhigh`, `cold_context_required = true`) in a fresh conversation or isolated subagent. Pass **zero** builder chat transcripts, commit rationales, or "here is why this works" summaries—pass only the repository path, verification command (`make check`), and the relevant checklist under `audits/`.
+1. **Zero Shared Conversation State:** Launch `adversarial_auditor` (`google/gemini-4-carbon` or `anthropic/claude-opus-5.5` at `high`/`xhigh` — picking the slot whose vendor family differs from the builder, `cold_context_required = true`) in a fresh conversation or isolated subagent. Pass **zero** builder chat transcripts, commit rationales, or "here is why this works" summaries—pass only the repository path, verification command (`make check`), and the relevant checklist under `audits/`.
 2. **Cross-Family Model Independence:** When auditing LLM prompts, extractions, or judge decisions, run an auditor from a **different vendor family** (`cross_family_preferred = true`) so shared pretraining priors do not hide systematic blind spots.
 3. **Proof by Executable Falsification:** Prose sign-offs (`"looks causal"`) are worthless. Require the auditor to:
    - Probe edge cases with adversarial synthetic inputs (`+1,800 pt` future flash spikes, 25-hour November DST `fold=1` fall-back, gap-down crashes across resting limits, inverted judge overrides, non-empty trigger counts `>= 10`).

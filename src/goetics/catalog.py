@@ -25,6 +25,55 @@ class RoleSurface(StrEnum):
     LOCAL_OR_INTERNAL = "local_or_internal"
 
 
+class EgressClass(StrEnum):
+    LOCAL_ONLY = "local_only"
+    INTERNAL_NETWORK = "internal_network"
+    EXTERNAL_PROVIDER = "external_provider"
+
+
+VALID_EFFORTS: frozenset[str] = frozenset({"low", "medium", "high", "xhigh"})
+
+ROLES_ROOT_KEYS: frozenset[str] = frozenset(
+    {"schema_version", "updated_utc", "default_openrouter_url", "openrouter_defaults", "roles"}
+)
+OPENROUTER_DEFAULTS_KEYS: frozenset[str] = frozenset(
+    {"require_parameters", "data_collection", "include_usage"}
+)
+ROLE_SPEC_KEYS: frozenset[str] = frozenset(
+    {
+        "primary",
+        "fallback",
+        "fallback_semantics",
+        "surface",
+        "egress_class",
+        "effort",
+        "require_parameters",
+        "forbid_temperature",
+        "cold_context_required",
+        "expected_input_cost_per_1m_usd",
+        "expected_output_cost_per_1m_usd",
+        "direct_systemone_input_cost_per_1m_usd",
+        "required_input_modalities",
+        "required_output_modalities",
+        "required_parameters",
+        "notes",
+        "max_tokens",
+        "harness_alias",
+        "fallback_harness_alias",
+        "pinned_direct_slug",
+        "smoke_test_slug",
+        "local_embedding_slug",
+        "local_asr_slug",
+        "forbid_ocr_and_judgment",
+        "cross_family_preferred",
+        "cross_family_of",
+    }
+)
+BANLIST_ROOT_KEYS: frozenset[str] = frozenset({"schema_version", "updated_utc", "banned", "drift_findings"})
+BAN_RULE_KEYS: frozenset[str] = frozenset({"id", "pattern", "severity", "replacement", "reason"})
+DRIFT_NOTE_KEYS: frozenset[str] = frozenset({"repo", "location", "slugs", "issue"})
+
+
 class BanSeverity(StrEnum):
     BANNED = "banned"
     UNPINNED = "unpinned"
@@ -34,7 +83,7 @@ class BanSeverity(StrEnum):
 class RoleSpec:
     name: str
     primary: str
-    fallback: str
+    fallback: str | None
     surface: RoleSurface
     effort: str
     require_parameters: bool
@@ -46,6 +95,9 @@ class RoleSpec:
     required_output_modalities: tuple[str, ...]
     required_parameters: tuple[str, ...]
     notes: str
+    egress_class: EgressClass | None = None
+    fallback_semantics: str | None = None
+    direct_systemone_input_cost_per_1m_usd: float | None = None
     max_tokens: int | None = None
     harness_alias: str | None = None
     fallback_harness_alias: str | None = None
@@ -55,6 +107,7 @@ class RoleSpec:
     local_asr_slug: str | None = None
     forbid_ocr_and_judgment: bool = False
     cross_family_preferred: bool = False
+    cross_family_of: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -64,6 +117,7 @@ class RolesConfig:
     default_openrouter_url: str
     require_parameters_default: bool
     data_collection_default: str
+    include_usage_default: bool
     roles: dict[str, RoleSpec]
 
 
@@ -196,8 +250,30 @@ def _require_str_tuple(mapping: dict[str, Any], key: str, context: str) -> tuple
     return tuple(item.strip() for item in val)
 
 
+def _reject_unknown_keys(mapping: dict[str, Any], allowed: frozenset[str], context: str) -> None:
+    unknown = sorted(set(mapping) - allowed)
+    if unknown:
+        raise ValueError(f"{context} contains unknown keys: {unknown}")
+
+
+def _optional_float(mapping: dict[str, Any], key: str, context: str) -> float | None:
+    val = mapping.get(key)
+    if val is None:
+        return None
+    if isinstance(val, bool) or not isinstance(val, int | float):
+        raise TypeError(f"{context}.{key} must be a number, got {val!r}")
+    return float(val)
+
+
+def _optional_str_tuple(mapping: dict[str, Any], key: str, context: str) -> tuple[str, ...]:
+    if key not in mapping:
+        return ()
+    return _require_str_tuple(mapping, key, context)
+
+
 def load_roles_config(path: Path) -> RolesConfig:
     raw: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
+    _reject_unknown_keys(raw, ROLES_ROOT_KEYS, "roles.toml")
     schema_version = raw.get("schema_version")
     if schema_version != 1:
         raise ValueError(f"roles.toml schema_version must be 1, got {schema_version!r}")
@@ -206,8 +282,12 @@ def load_roles_config(path: Path) -> RolesConfig:
     defaults = raw.get("openrouter_defaults")
     if not isinstance(defaults, dict):
         raise TypeError("roles.toml [openrouter_defaults] table is required")
+    _reject_unknown_keys(defaults, OPENROUTER_DEFAULTS_KEYS, "openrouter_defaults")
     req_params_default = _require_bool(defaults, "require_parameters", "openrouter_defaults")
     data_coll_default = _require_str(defaults, "data_collection", "openrouter_defaults")
+    if data_coll_default != "deny":
+        raise ValueError(f"openrouter_defaults.data_collection must be 'deny', got {data_coll_default!r}")
+    include_usage_default = _require_bool(defaults, "include_usage", "openrouter_defaults", default=True)
 
     roles_table = raw.get("roles")
     if not isinstance(roles_table, dict) or not roles_table:
@@ -218,11 +298,26 @@ def load_roles_config(path: Path) -> RolesConfig:
         if not isinstance(entry, dict):
             raise TypeError(f"roles.{role_name} must be a TOML table")
         ctx = f"roles.{role_name}"
+        _reject_unknown_keys(entry, ROLE_SPEC_KEYS, ctx)
         surface_raw = _require_str(entry, "surface", ctx)
         try:
             surface = RoleSurface(surface_raw)
         except ValueError as err:
             raise ValueError(f"{ctx}.surface unknown value {surface_raw!r}") from err
+        egress_raw = _optional_str(entry, "egress_class", ctx)
+        egress_class: EgressClass | None = None
+        if egress_raw is not None:
+            try:
+                egress_class = EgressClass(egress_raw)
+            except ValueError as err:
+                raise ValueError(f"{ctx}.egress_class unknown value {egress_raw!r}") from err
+        effort = _require_str(entry, "effort", ctx)
+        if effort not in VALID_EFFORTS:
+            raise ValueError(f"{ctx}.effort must be one of {sorted(VALID_EFFORTS)}, got {effort!r}")
+        fallback_semantics = _optional_str(entry, "fallback_semantics", ctx)
+        fallback = _optional_str(entry, "fallback", ctx)
+        if fallback is None and fallback_semantics != "none":
+            raise ValueError(f"{ctx}.fallback is required unless fallback_semantics = 'none'")
         max_tokens_raw = entry.get("max_tokens")
         if max_tokens_raw is not None and (
             isinstance(max_tokens_raw, bool) or not isinstance(max_tokens_raw, int) or max_tokens_raw <= 0
@@ -231,14 +326,19 @@ def load_roles_config(path: Path) -> RolesConfig:
         roles[role_name] = RoleSpec(
             name=role_name,
             primary=_require_str(entry, "primary", ctx),
-            fallback=_require_str(entry, "fallback", ctx),
+            fallback=fallback,
             surface=surface,
-            effort=_require_str(entry, "effort", ctx),
+            egress_class=egress_class,
+            fallback_semantics=fallback_semantics,
+            effort=effort,
             require_parameters=_require_bool(entry, "require_parameters", ctx),
             forbid_temperature=_require_bool(entry, "forbid_temperature", ctx),
             cold_context_required=_require_bool(entry, "cold_context_required", ctx),
             expected_input_cost_per_1m_usd=_require_float(entry, "expected_input_cost_per_1m_usd", ctx),
             expected_output_cost_per_1m_usd=_require_float(entry, "expected_output_cost_per_1m_usd", ctx),
+            direct_systemone_input_cost_per_1m_usd=_optional_float(
+                entry, "direct_systemone_input_cost_per_1m_usd", ctx
+            ),
             required_input_modalities=_require_str_tuple(entry, "required_input_modalities", ctx),
             required_output_modalities=_require_str_tuple(entry, "required_output_modalities", ctx),
             required_parameters=_require_str_tuple(entry, "required_parameters", ctx),
@@ -252,6 +352,7 @@ def load_roles_config(path: Path) -> RolesConfig:
             local_asr_slug=_optional_str(entry, "local_asr_slug", ctx),
             forbid_ocr_and_judgment=_require_bool(entry, "forbid_ocr_and_judgment", ctx, default=False),
             cross_family_preferred=_require_bool(entry, "cross_family_preferred", ctx, default=False),
+            cross_family_of=_optional_str_tuple(entry, "cross_family_of", ctx),
         )
 
     return RolesConfig(
@@ -260,12 +361,14 @@ def load_roles_config(path: Path) -> RolesConfig:
         default_openrouter_url=default_url,
         require_parameters_default=req_params_default,
         data_collection_default=data_coll_default,
+        include_usage_default=include_usage_default,
         roles=roles,
     )
 
 
 def load_banlist_config(path: Path) -> BanlistConfig:
     raw: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
+    _reject_unknown_keys(raw, BANLIST_ROOT_KEYS, "banlist.toml")
     schema_version = raw.get("schema_version")
     if schema_version != 1:
         raise ValueError(f"banlist.toml schema_version must be 1, got {schema_version!r}")
@@ -280,13 +383,14 @@ def load_banlist_config(path: Path) -> BanlistConfig:
         if not isinstance(item, dict):
             raise TypeError(f"banlist.banned[{idx}] must be a table")
         ctx = f"banlist.banned[{idx}]"
+        _reject_unknown_keys(item, BAN_RULE_KEYS, ctx)
         rule_id = _require_str(item, "id", ctx)
         if rule_id in seen_ids:
             raise ValueError(f"duplicate banlist rule id {rule_id!r}")
         seen_ids.add(rule_id)
         pattern = _require_str(item, "pattern", ctx)
         try:
-            compiled = re.compile(rf"(?<![A-Za-z0-9._/-])(?:{pattern})(?![A-Za-z0-9._:-])")
+            compiled = re.compile(rf"(?<![A-Za-z0-9._-])(?:{pattern})(?=$|[^A-Za-z0-9._-])")
         except re.error as err:
             raise ValueError(f"{ctx}.pattern invalid regex {pattern!r}: {err}") from err
         sev_raw = _require_str(item, "severity", ctx)
@@ -313,6 +417,7 @@ def load_banlist_config(path: Path) -> BanlistConfig:
         if not isinstance(item, dict):
             raise TypeError(f"banlist.drift_findings[{idx}] must be a table")
         ctx = f"banlist.drift_findings[{idx}]"
+        _reject_unknown_keys(item, DRIFT_NOTE_KEYS, ctx)
         drift_notes.append(
             DriftNote(
                 repo=_require_str(item, "repo", ctx),
@@ -452,10 +557,67 @@ def verify_roles_against_snapshot(
     price_changes: list[str] = []
 
     for role in roles_cfg.roles.values():
-        candidate_slugs: list[tuple[str, str, bool]] = [
-            ("primary", role.primary, True),
-            ("fallback", role.fallback, False),
-        ]
+        if role.pinned_direct_slug is not None:
+            pinned_prefix = role.pinned_direct_slug.rsplit(".", 1)[0]
+            if pinned_prefix not in role.primary:
+                errors.append(
+                    f"roles.{role.name}.primary ({role.primary!r}) does not match "
+                    f"pinned_direct_slug {role.pinned_direct_slug!r}"
+                )
+
+        if (
+            role.surface == RoleSurface.OPENROUTER_SYSTEMONE
+            and role.fallback is not None
+            and "/" in role.fallback
+            and not role.fallback.startswith("typesafe/")
+        ):
+            errors.append(
+                f"roles.{role.name}.fallback ({role.fallback!r}) silently swaps calibrated "
+                "System One engine for a generative LLM; set fallback_semantics = 'none'"
+            )
+
+        if role.egress_class == EgressClass.LOCAL_ONLY:
+            if role.require_parameters:
+                errors.append(
+                    f"roles.{role.name} has egress_class='local_only' but sets OpenRouter "
+                    "require_parameters=true"
+                )
+            for slot_label, slug in (("primary", role.primary), ("fallback", role.fallback)):
+                if slug is not None and slug in snapshot.models:
+                    errors.append(
+                        f"roles.{role.name}.{slot_label} ({slug!r}) has egress_class='local_only' "
+                        "but resolves to an external OpenRouter catalog slug"
+                    )
+            continue
+
+        if role.cross_family_of or role.cross_family_preferred:
+            role_vendors = {
+                s.split("/", 1)[0] for s in (role.primary, role.fallback) if s is not None and "/" in s
+            }
+            if role.cross_family_of:
+                unknown_targets = [t for t in role.cross_family_of if t not in roles_cfg.roles]
+                if unknown_targets:
+                    errors.append(f"roles.{role.name}.cross_family_of unknown roles {unknown_targets}")
+                else:
+                    target_vendors = {
+                        roles_cfg.roles[t].primary.split("/", 1)[0]
+                        for t in role.cross_family_of
+                        if "/" in roles_cfg.roles[t].primary
+                    }
+                    if target_vendors and not (role_vendors - target_vendors):
+                        errors.append(
+                            f"roles.{role.name} requires cross-family separation from "
+                            f"{list(role.cross_family_of)} ({sorted(target_vendors)}) but all slots "
+                            f"use {sorted(role_vendors)}"
+                        )
+            elif len(role_vendors) < 2:
+                errors.append(
+                    f"roles.{role.name} sets cross_family_preferred=true but lacks slots from >=2 vendors"
+                )
+
+        candidate_slugs: list[tuple[str, str, bool]] = [("primary", role.primary, True)]
+        if role.fallback is not None:
+            candidate_slugs.append(("fallback", role.fallback, False))
         if role.smoke_test_slug and "/" in role.smoke_test_slug:
             candidate_slugs.append(("smoke_test_slug", role.smoke_test_slug, False))
 
@@ -481,13 +643,17 @@ def verify_roles_against_snapshot(
                     f"roles.{role.name}.{slot_label} ({slug}) missing required output modalities {missing_out}; "
                     f"catalog has {list(rec.output_modalities)}"
                 )
-            if slot_label == "primary" or role.surface != RoleSurface.OPENROUTER_SYSTEMONE:
-                missing_params = [p for p in role.required_parameters if p not in rec.supported_parameters]
-                if missing_params:
-                    errors.append(
-                        f"roles.{role.name}.{slot_label} ({slug}) missing required parameters {missing_params}; "
-                        f"catalog has {list(rec.supported_parameters)}"
-                    )
+            missing_params = [p for p in role.required_parameters if p not in rec.supported_parameters]
+            if missing_params:
+                errors.append(
+                    f"roles.{role.name}.{slot_label} ({slug}) missing required parameters {missing_params}; "
+                    f"catalog has {list(rec.supported_parameters)}"
+                )
+            if not role.forbid_temperature and "temperature" not in rec.supported_parameters:
+                errors.append(
+                    f"roles.{role.name}.{slot_label} ({slug}) omits 'temperature' from supported_parameters "
+                    "while forbid_temperature=false"
+                )
             if role.forbid_ocr_and_judgment and "image" not in rec.output_modalities:
                 errors.append(
                     f"roles.{role.name}.{slot_label} ({slug}) is marked image-gen only but lacks 'image' output modality"

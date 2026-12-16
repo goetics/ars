@@ -59,15 +59,41 @@ SECRET_FILENAMES: frozenset[str] = frozenset(
 SECRET_SUFFIXES: frozenset[str] = frozenset({".pem", ".key", ".kubeconfig"})
 
 CODE_AND_CONFIG_SUFFIXES: frozenset[str] = frozenset(
-    {".py", ".go", ".ts", ".tsx", ".js", ".toml", ".yaml", ".yml", ".json", ".sh"}
+    {
+        ".py",
+        ".go",
+        ".ts",
+        ".tsx",
+        ".js",
+        ".mjs",
+        ".cjs",
+        ".jsx",
+        ".rs",
+        ".sql",
+        ".toml",
+        ".yaml",
+        ".yml",
+        ".json",
+        ".jsonl",
+        ".sh",
+        ".cfg",
+        ".ini",
+        ".golden",
+    }
+)
+CODE_AND_CONFIG_NAMES: frozenset[str] = frozenset({"dockerfile", "makefile"})
+
+SOURCE_CODE_SUFFIXES: frozenset[str] = frozenset(
+    {".py", ".go", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".rs"}
 )
 
-SOURCE_CODE_SUFFIXES: frozenset[str] = frozenset({".py", ".go", ".ts", ".tsx", ".js"})
-
-OPENROUTER_CHAT_CALL_RE = re.compile(r"/chat/completions")
-OPENROUTER_HOST_RE = re.compile(r"openrouter\.ai/api/v1")
+OPENROUTER_CHAT_CALL_RE = re.compile(r"/chat/completions|\.chat\.completions\.create\s*\(")
+OPENROUTER_HOST_RE = re.compile(r"openrouter\.ai/api/v1|\bOPENROUTER_(?:BASE|URL|API_KEY)\b")
 RESPONSE_FORMAT_RE = re.compile(r"\bresponse_format\b|\bjson_schema\b|\bmodel_validate_json\b")
-REQUIRE_PARAMS_RE = re.compile(r"\brequire_parameters\b")
+REQUIRE_PARAMS_ACTIVE_RE = re.compile(
+    r"""["']?require_parameters["']?\s*[:=]\s*(?!(?:False|false|0|None|null)\b)\S"""
+)
+DATA_COLLECTION_DENY_RE = re.compile(r"""["']?data_collection["']?\s*[:=]\s*["']deny["']""")
 
 
 class FileScope(StrEnum):
@@ -114,68 +140,210 @@ def _is_secret_filename(filename: str) -> bool:
     low = filename.lower()
     if filename.startswith(".env") or low in SECRET_FILENAMES or low.endswith(".sops.yaml"):
         return True
-    if Path(low).suffix in SECRET_SUFFIXES:
+    suffix = Path(low).suffix
+    if suffix in SECRET_SUFFIXES:
         return True
-    if low.endswith((".py", ".go", ".md", ".toml", ".yaml", ".yml", ".json", ".sql", ".sh")):
-        # Allow normal code/config modules while blocking secret/token/credential dump files.
+    if suffix in SOURCE_CODE_SUFFIXES or suffix in {".md", ".sql", ".sh", ".golden"}:
+        return False
+    if suffix in {".json", ".toml", ".yaml", ".yml", ".txt", ".cfg", ".ini"}:
         return any(
             low == f"{stem}{ext}" or low.startswith(f"{stem}.")
             for stem in ("secret", "secrets", "credential", "credentials", "token", "tokens")
-            for ext in (".json", ".toml", ".yaml", ".yml", ".txt")
+            for ext in (".json", ".toml", ".yaml", ".yml", ".txt", ".cfg", ".ini")
         )
     return any(sub in low for sub in SECRET_FILENAME_SUBSTRINGS)
 
 
-def _strip_inline_comment(line: str, suffix: str) -> str:
-    marker = (
-        "//"
-        if suffix in {".go", ".ts", ".tsx", ".js"}
-        else "#"
-        if suffix in {".py", ".toml", ".yaml", ".yml", ".sh"}
-        else ""
-    )
-    if not marker:
-        return line
-    in_single = False
-    in_double = False
-    escaped = False
-    idx = 0
-    while idx < len(line):
-        ch = line[idx]
-        if escaped:
+def _strip_comments_by_line(text: str, suffix: str) -> list[str]:
+    lines = text.splitlines()
+    if suffix in {".go", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".rs"}:
+        out: list[str] = []
+        in_backtick = False
+        in_block_comment = False
+        for line in lines:
+            buf: list[str] = []
+            in_single = False
+            in_double = False
             escaped = False
-            idx += 1
-            continue
-        if ch == "\\" and (in_single or in_double):
-            escaped = True
-            idx += 1
-            continue
-        if ch == "'" and not in_double:
-            in_single = not in_single
-        elif ch == '"' and not in_single:
-            in_double = not in_double
-        elif not in_single and not in_double and line.startswith(marker, idx):
-            # Preserve URL schemes like https:// inside unquoted YAML scalars.
-            if marker == "//" and idx > 0 and line[idx - 1] == ":":
-                idx += 2
-                continue
-            return line[:idx]
-        idx += 1
-    return line
+            idx = 0
+            n = len(line)
+            while idx < n:
+                ch = line[idx]
+                if in_block_comment:
+                    if line.startswith("*/", idx):
+                        in_block_comment = False
+                        idx += 2
+                    else:
+                        idx += 1
+                    continue
+                if in_backtick:
+                    buf.append(ch)
+                    if ch == "`" and (suffix == ".go" or not escaped):
+                        in_backtick = False
+                    escaped = (ch == "\\") and not escaped and suffix != ".go"
+                    idx += 1
+                    continue
+                if escaped:
+                    buf.append(ch)
+                    escaped = False
+                    idx += 1
+                    continue
+                if ch == "\\" and (in_single or in_double):
+                    buf.append(ch)
+                    escaped = True
+                    idx += 1
+                    continue
+                if ch == "`" and not in_single and not in_double and suffix != ".rs":
+                    in_backtick = True
+                    buf.append(ch)
+                    idx += 1
+                    continue
+                if ch == "'" and not in_double:
+                    in_single = not in_single
+                    buf.append(ch)
+                    idx += 1
+                    continue
+                if ch == '"' and not in_single:
+                    in_double = not in_double
+                    buf.append(ch)
+                    idx += 1
+                    continue
+                if not in_single and not in_double:
+                    if line.startswith("/*", idx):
+                        in_block_comment = True
+                        idx += 2
+                        continue
+                    if line.startswith("//", idx):
+                        if idx > 0 and line[idx - 1] == ":":
+                            buf.append("//")
+                            idx += 2
+                            continue
+                        break
+                buf.append(ch)
+                idx += 1
+            out.append("".join(buf))
+        return out
+
+    if suffix in {".py", ".toml"}:
+        out = []
+        triple_delim: str | None = None
+        for line in lines:
+            buf = []
+            in_single = False
+            in_double = False
+            escaped = False
+            idx = 0
+            n = len(line)
+            while idx < n:
+                ch = line[idx]
+                if triple_delim is not None:
+                    if escaped:
+                        buf.append(ch)
+                        escaped = False
+                        idx += 1
+                        continue
+                    if ch == "\\" and triple_delim == '"""':
+                        buf.append(ch)
+                        escaped = True
+                        idx += 1
+                        continue
+                    if line.startswith(triple_delim, idx):
+                        buf.append(triple_delim)
+                        triple_delim = None
+                        idx += 3
+                        continue
+                    buf.append(ch)
+                    idx += 1
+                    continue
+                if escaped:
+                    buf.append(ch)
+                    escaped = False
+                    idx += 1
+                    continue
+                if ch == "\\" and (in_single or in_double):
+                    buf.append(ch)
+                    escaped = True
+                    idx += 1
+                    continue
+                if not in_single and not in_double:
+                    if line.startswith('"""', idx):
+                        triple_delim = '"""'
+                        buf.append('"""')
+                        idx += 3
+                        continue
+                    if line.startswith("'''", idx):
+                        triple_delim = "'''"
+                        buf.append("'''")
+                        idx += 3
+                        continue
+                if ch == "'" and not in_double:
+                    in_single = not in_single
+                    buf.append(ch)
+                    idx += 1
+                    continue
+                if ch == '"' and not in_single:
+                    in_double = not in_double
+                    buf.append(ch)
+                    idx += 1
+                    continue
+                if not in_single and not in_double and ch == "#":
+                    break
+                buf.append(ch)
+                idx += 1
+            out.append("".join(buf))
+        return out
+
+    if suffix in {".yaml", ".yml", ".sh"}:
+        out = []
+        for line in lines:
+            in_single = False
+            in_double = False
+            escaped = False
+            cut = len(line)
+            for idx, ch in enumerate(line):
+                if escaped:
+                    escaped = False
+                    continue
+                if ch == "\\" and in_double:
+                    escaped = True
+                    continue
+                if ch == "'" and not in_double:
+                    in_single = not in_single
+                elif ch == '"' and not in_single:
+                    in_double = not in_double
+                elif not in_single and not in_double and ch == "#":
+                    if suffix in {".yaml", ".yml"} and idx > 0 and line[idx - 1] not in (" ", "\t"):
+                        continue
+                    cut = idx
+                    break
+            out.append(line[:cut])
+        return out
+
+    return lines
+
+
+def _strip_inline_comment(line: str, suffix: str) -> str:
+    stripped = _strip_comments_by_line(line, suffix)
+    return stripped[0] if stripped else ""
 
 
 def _classify_scope(rel_path: Path) -> FileScope:
     parts = rel_path.parts
-    if rel_path.suffix.lower() in {".md", ".rst", ".txt"} or "docs" in parts or "reports" in parts:
-        return FileScope.DOCS_OR_REPORT
+    suffix = rel_path.suffix.lower()
     if (
         "tests" in parts
         or "test" in parts
         or "fixtures" in parts
+        or "testdata" in parts
+        or suffix == ".golden"
         or rel_path.name.startswith("test_")
         or rel_path.name.endswith(("_test.go", "_test.py"))
     ):
         return FileScope.TEST_OR_FIXTURE
+    if suffix in {".md", ".rst", ".txt"} or (
+        suffix not in SOURCE_CODE_SUFFIXES and ("docs" in parts or "reports" in parts)
+    ):
+        return FileScope.DOCS_OR_REPORT
     if "pricing" in parts or rel_path.name in {"vertex.yaml", "prices.yaml", "provider_snapshot.json"}:
         return FileScope.PRICING_OR_CATALOG
     return FileScope.RUNTIME
@@ -197,7 +365,6 @@ def scan_repository(
     slug_findings: list[SlugDriftFinding] = []
     repo_mentions_openrouter = False
     chat_call_files: list[tuple[str, int, str]] = []
-    repo_has_require_params = False
 
     for dirpath, dirnames, filenames in os.walk(resolved):
         rel_dir = Path(dirpath).relative_to(resolved)
@@ -214,13 +381,18 @@ def scan_repository(
             if _is_secret_filename(filename):
                 continue
             full_path = Path(dirpath) / filename
-            if full_path.is_symlink() or full_path.suffix.lower() in EXCLUDED_SUFFIXES:
+            suffix = full_path.suffix.lower()
+            if full_path.is_symlink() or suffix in EXCLUDED_SUFFIXES:
                 continue
             rel_path = full_path.relative_to(resolved)
             scope = _classify_scope(rel_path)
             if scope == FileScope.DOCS_OR_REPORT and not include_docs:
                 continue
-            if full_path.suffix.lower() not in CODE_AND_CONFIG_SUFFIXES and not include_docs:
+            if (
+                suffix not in CODE_AND_CONFIG_SUFFIXES
+                and filename.lower() not in CODE_AND_CONFIG_NAMES
+                and not include_docs
+            ):
                 continue
 
             try:
@@ -230,22 +402,21 @@ def scan_repository(
 
             files_scanned += 1
             rel_posix = rel_path.as_posix()
+            active_lines = _strip_comments_by_line(text, suffix)
+            active_text = "\n".join(active_lines)
 
-            if OPENROUTER_HOST_RE.search(text):
+            if OPENROUTER_HOST_RE.search(active_text):
                 repo_mentions_openrouter = True
 
-            suffix = full_path.suffix.lower()
             if scope == FileScope.RUNTIME and suffix in SOURCE_CODE_SUFFIXES:
-                if REQUIRE_PARAMS_RE.search(text):
-                    repo_has_require_params = True
-                for lineno, line in enumerate(text.splitlines(), 1):
-                    active_code = _strip_inline_comment(line, suffix).strip()
+                for lineno, raw_active in enumerate(active_lines, 1):
+                    active_code = raw_active.strip()
                     if active_code and OPENROUTER_CHAT_CALL_RE.search(active_code):
-                        chat_call_files.append((rel_posix, lineno, text))
+                        chat_call_files.append((rel_posix, lineno, active_text))
                         break
 
-            for lineno, line in enumerate(text.splitlines(), 1):
-                active_line = _strip_inline_comment(line, suffix).strip()
+            for lineno, raw_active in enumerate(active_lines, 1):
+                active_line = raw_active.strip()
                 if not active_line:
                     continue
                 for rule in banlist_cfg.rules:
@@ -265,13 +436,13 @@ def scan_repository(
                     )
 
     parameter_findings: list[ParameterGuardFinding] = []
-    if repo_mentions_openrouter and roles_cfg.require_parameters_default and not repo_has_require_params:
-        for rel_posix, lineno, file_text in chat_call_files:
-            if not REQUIRE_PARAMS_RE.search(file_text):
+    if repo_mentions_openrouter:
+        for rel_posix, lineno, active_text in chat_call_files:
+            if roles_cfg.require_parameters_default and not REQUIRE_PARAMS_ACTIVE_RE.search(active_text):
                 detail = (
                     "OpenRouter /chat/completions client uses structured/JSON parsing without "
                     "provider.require_parameters=true"
-                    if RESPONSE_FORMAT_RE.search(file_text)
+                    if RESPONSE_FORMAT_RE.search(active_text)
                     else "OpenRouter /chat/completions client omits provider.require_parameters=true "
                     "(sub-provider parameter routing unguarded)"
                 )
@@ -281,6 +452,17 @@ def scan_repository(
                         relative_path=rel_posix,
                         line_number=lineno,
                         issue=detail,
+                    )
+                )
+            if roles_cfg.data_collection_default == "deny" and not DATA_COLLECTION_DENY_RE.search(
+                active_text
+            ):
+                parameter_findings.append(
+                    ParameterGuardFinding(
+                        repo_name=repo_name,
+                        relative_path=rel_posix,
+                        line_number=lineno,
+                        issue='OpenRouter client omits provider.data_collection="deny"',
                     )
                 )
 

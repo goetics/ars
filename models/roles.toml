@@ -49,31 +49,33 @@ required_output_modalities = ["text"]
 required_parameters = ["response_format", "structured_outputs"]
 notes = """
 Reference reader when verbatim quote exactness and conversational pragmatics govern downstream graph
-integrity (im-evals B3 v5.3: 1.000 exact quotes, 0.992 deterministic checks, $0.0237/episode with
-ephemeral system-prompt cache_control at 0.05x read cost). Rejects temperature overrides; under ZDR,
-route through OpenRouter with provider.zdr=true and max_price=[4.0, 20.0].
+integrity (im-evals B3 v5.3: 1.000 quotes word-for-word loose, 0.992 code checks incl. 1 strict-inexact
+quote, $0.0237/episode with ephemeral system-prompt cache_control; reads 0.05x per im-evals, 0.1x in
+ideamachine cost()). Rejects temperature overrides; under ZDR, route through OpenRouter with
+provider.zdr=true and max_price=[4.0, 20.0].
 """
 
 [roles.calibrated_atomic_screener]
-primary = "typesafe/jev-router"
+primary = "jev-1.14.0"
 pinned_direct_slug = "jev-1.14.0"
-fallback = "openai/gpt-6.1-terra"
+fallback_semantics = "none"
 surface = "openrouter_systemone"
 effort = "low"
 require_parameters = false
 forbid_temperature = true
 cold_context_required = false
-expected_input_cost_per_1m_usd = -1.0
-expected_output_cost_per_1m_usd = -1.0
+expected_input_cost_per_1m_usd = 0.042
+expected_output_cost_per_1m_usd = 0.0
 direct_systemone_input_cost_per_1m_usd = 0.042
 required_input_modalities = ["text"]
 required_output_modalities = ["text"]
 required_parameters = []
 notes = """
-Calibrated binary probability engine (/api/v1/systemone, pinned jev-1.14.0 at $0.042/1M input, $0
-output). Pass typed state fields and atomic yes/no Noul questions with explicit true/false criteria;
-combine probabilities in Python (mean across 4 wordings for tensions, min for conjunctive analogies,
->=0.39 pre-judge edge screen cutting 41-50% of pairs in im-evals B8).
+Calibrated binary probability engine (/api/v1/systemone, pinned jev-1.14.0 direct or typesafe/jev-1.14
+on OpenRouter at $0.042/1M input, $0 output; never fall back silently to a generative LLM, which breaks
+calibrated thresholds). Pass typed state fields and atomic yes/no Noul questions with explicit true/false
+criteria; combine in Python (mean of 4 wordings for tensions, min for conjunctive analogies, drop P<0.39
+pre-judge edge screen removing 41-50% of pairs in B8 — failed held-out bar 1/22, adopted by decision).
 """
 
 [roles.dense_chart_vision]
@@ -81,7 +83,7 @@ primary = "openai/gpt-6.1-terra"
 fallback = "google/gemini-4-neon"
 surface = "openrouter_chat"
 effort = "low"
-max_tokens = 8192
+max_tokens = 32000
 require_parameters = true
 forbid_temperature = true
 cold_context_required = false
@@ -91,10 +93,10 @@ required_input_modalities = ["text", "image"]
 required_output_modalities = ["text"]
 required_parameters = ["response_format", "structured_outputs"]
 notes = """
-0.0% schema drop on dense dual-panel mplfinance PNG overlays paired with frozen state.json
-(magicbeans Track 2 judge) and 0.975 agreement / 0.981 precision on pairwise edge classification
-(im-evals B4 at $0.00122/pair). Omit temperature (unsupported in OpenRouter parameter list for
-gpt-6.1-terra); control variance via reasoning_effort="low" and pre-computed numeric JSON state.
+Dense dual-panel mplfinance PNG overlays paired with frozen state.json (magicbeans Track 2 judge; note
+magicbeans currently sends temperature=0.1 without response_format — omit temperature and enable
+response_format when porting) and 0.975 agreement / 0.981 precision on pairwise edge classification
+(im-evals B4; $0.00122/pair in 2026-11-12 live run). Control variance via reasoning_effort="low".
 """
 
 [roles.neighborhood_synthesis]
@@ -104,7 +106,7 @@ surface = "openrouter_chat"
 effort = "medium"
 max_tokens = 16000
 require_parameters = true
-forbid_temperature = false
+forbid_temperature = true
 cold_context_required = false
 expected_input_cost_per_1m_usd = 0.15
 expected_output_cost_per_1m_usd = 0.50
@@ -154,20 +156,21 @@ required_parameters = ["reasoning_effort", "tools"]
 notes = """
 Read-only codebase exploration, invariant specification, and multi-file execution planning at high
 or xhigh effort. Highest long-range discourse and back-reference resolution in im-evals v5.3 (0.914
-recall vs Opus ceiling). Keep effort fixed per session to retain the 95% prefix KV-cache discount.
+recall vs Opus reference on 20-ep smoke). Keep effort fixed per session to retain prefix KV-cache.
 """
 
 [roles.adversarial_auditor]
 primary = "google/gemini-4-carbon"
-fallback = "google/gemini-4-neon"
+fallback = "anthropic/claude-opus-5.5"
 harness_alias = "gemini-4-carbon"
-fallback_harness_alias = "gemini-4-neon"
+fallback_harness_alias = "claude-opus-5-5"
 surface = "harness_and_openrouter"
 effort = "xhigh"
 require_parameters = true
-forbid_temperature = false
+forbid_temperature = true
 cold_context_required = true
 cross_family_preferred = true
+cross_family_of = ["coding_planner", "coding_executor"]
 expected_input_cost_per_1m_usd = 4.00
 expected_output_cost_per_1m_usd = 20.00
 required_input_modalities = ["text", "image"]
@@ -176,7 +179,7 @@ required_parameters = ["reasoning_effort", "structured_outputs"]
 notes = """
 Cold-context adversarial code, causality, statistical, and redaction auditing at high/xhigh effort.
 MUST run in an isolated zero-history session with read-only workspace mounts so builder assumptions
-never contaminate audit priors, and cross-family from the generator whenever grading model outputs.
+never contaminate audit priors; pick the slot whose vendor family differs from the builder/generator.
 """
 
 [roles.coding_executor]
@@ -223,23 +226,24 @@ Use anthropic/claude-haiku-5.5 ($0.10/$0.50 <100k tokens) for cheap live CI tool
 """
 
 [roles.local_bounded]
-primary = "qwen/qwen4-35b-a3b"
-fallback = "ibm-granite/granite-4.2-8b"
+primary = "qwen4-35b-a3b"
+fallback = "granite-4.2-8b"
 local_embedding_slug = "BAAI/bge-small-en-v1.5"
 local_asr_slug = "nvidia/parakeet-tdt-0.6b-v3"
 surface = "local_or_internal"
 egress_class = "local_only"
 effort = "low"
-require_parameters = true
+require_parameters = false
 forbid_temperature = false
 cold_context_required = false
-expected_input_cost_per_1m_usd = 0.024
-expected_output_cost_per_1m_usd = 0.144
+expected_input_cost_per_1m_usd = 0.0
+expected_output_cost_per_1m_usd = 0.0
 required_input_modalities = ["text"]
 required_output_modalities = ["text"]
-required_parameters = ["structured_outputs"]
+required_parameters = []
 notes = """
 Mandatory for local_only or internal_network egress tiers (compa barred-account cases, hearsay local
-audio attribution, internal batch ledgering). Serve MoE weights (>=27B/35B-A3B) via vLLM/llama.cpp
-with grammar-constrained schemas; sub-3B models fail structured JSON extraction (<=59% accuracy).
+audio attribution, internal batch ledgering). Uses local self-hosted weight IDs (never external
+OpenRouter slugs). Serve MoE weights (>=27B/35B-A3B) via vLLM/llama.cpp with grammar-constrained
+schemas; sub-3B models fail structured JSON extraction (<=59% accuracy).
 """

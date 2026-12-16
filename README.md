@@ -62,7 +62,7 @@ uv run goetics sync-models
 uv run goetics validate
 
 # 3. Scan one or more external repositories for banned/unpinned slugs & missing require_parameters
-uv run goetics scan-repo ../ideamachine ../beanmachine ../magicbeans --write-report reports/repo_model_drift.md
+uv run goetics scan-repo ../../lowmagic/ideamachine ../../lowmagic/beanmachine ../magicbeans --write-report reports/repo_model_drift.md
 
 # 4. Run full offline CI gate (uv lock, ruff check, ruff format --check, mypy --strict, pytest, validate)
 make check

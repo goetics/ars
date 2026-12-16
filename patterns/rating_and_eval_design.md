@@ -19,21 +19,21 @@ Unanchored integer Likert scales (`1..5`) and verbalized confidence scores (`con
 
 ## 2. Rubric & Codebook Engineering Rules (`im-evals` Teardown)
 
-1. **Surface-Anchored Over Intent-Inference Labels:** Labels requiring intent or generality inference (`insight`, `principle`, `"meaning reaches beyond this occasion"`) score F1 `< 0.30` ($\kappa \approx 0.43$) and broke unanimous items when tested (`0.861 -> 0.797` $\alpha$). Anchor every rule to observable surface cues in the text.
-2. **Pairwise Separation Rules Beat Structural Tricks:** Rewriting definitions with explicit pairwise boundary rules + `1` prototype + `1` near-boundary counter-example per class moved Krippendorff's $\alpha$ from `0.844` to `0.934` (outperforming 16 structural prompt redesigns at `±0.05`). Plain single-choice beats priority-chained boolean gates (`0.877` vs `0.785` $\alpha$) unless multi-label output has a real consumer.
+1. **Surface-Anchored Over Intent-Inference Labels:** Labels requiring intent or generality inference (`insight`, `principle`, `"meaning reaches beyond this occasion"`) score F1 `< 0.30` (separate epistemic-category baseline $\kappa \approx 0.43\text{–}0.46$) and broke unanimous items when tested (`0.861 -> 0.797` $\alpha$). Anchor every rule to observable surface cues in the text.
+2. **Pairwise Separation Rules Beat Structural Tricks:** Rewriting definitions (with explicit pairwise boundary rules; psy-qm practice pairs `1` prototype + `1` near-boundary example per class) moved Krippendorff's $\alpha$ from `0.844` to `0.934` (outperforming 16 structural prompt redesigns at `±0.05`). Plain single-choice beats priority-chained boolean gates (`0.877` vs `0.785` $\alpha$) unless multi-label output has a real consumer.
 3. **Delete Unconsumed Labels & Degenerate Few-Shots:** Remove any schema field nothing branches on downstream. Never include a degenerate few-shot example (e.g., identical `quote == reading == gist`), which shifts $\kappa$ by up to `0.19`.
 4. **Factored Context & Both-Orders Pairwise Debiasing:** Pass verification judges **only** `(atomic_question, cited_lines, candidate_claim)` — omit full episode context (`~70%` vs `17%` error catch). Position bias flips `17–22%` of pairwise calls; evaluate `(A, B)` and `(B, A)` or use symmetric state fields.
 
 ## 3. Pre-Registered Splits, Cross-Family Judges & Blind Stratified Sheets
 
-1. **Step-0 Deterministic Checks First (`part5-evaluation.md`):** Run zero-cost code checks (`C1` strict whitespace-only quote exactness, `C3` speaker containment, `C4` boilerplate hygiene, `C7` positional density) on 100% of outputs *before* spending judge tokens.
+1. **Step-0 Deterministic Checks First (`part5-evaluation.md`):** Run zero-cost code checks (`C1` exact after whitespace normalization only, `C3` speaker containment, `C4` boilerplate hygiene, `C7` captures per 10 min by position) on 100% of outputs *before* spending judge tokens.
 2. **Three-Part Dataset Partition:**
    - *Random sample (`N=150`)*: realistic volume, cost/episode (including cache-read discounts!), and archive join/split rates.
    - *Hard-set goldens (`N=15` across adversarial categories: irony, fragments, relayed claims, acknowledgments)*: scored **per case** (never pooled) on `must` recall, `optional` neutral precision, and `must-not` violation counts.
    - *Held-out hard set (`N=41`, label-free)*: tracks gate fail rates and replicate stability; if golden scores rise while held-out metrics degrade, the prompt is overfitting the goldens.
 3. **Measure the Replicate Ceiling & Ban Same-Family Judges:**
-   - Run two independent reads on the reference model (`anthropic/claude-opus-5.5` self-agreement `= 0.88` exact, `0.939` same-point) to establish the true ceiling.
-   - Never grade a generator with its own model family (measures determinism/self-preference; `4` models agreed `96%` on sarcasm while missing `75%`). Pair `jev` with a cross-family judge; human-review the `10–20%` disagreement band and spot-check `10%` of consensus passes.
+   - Run two independent reads on the reference model (`anthropic/claude-opus-5.5` second read: `0.88` exact on v4, `0.939` same-point on v5) to establish the true ceiling.
+   - Never grade a generator with its own model family (measures determinism/self-preference), and remember cross-model agreement $\ne$ correctness (`4` frontier models agreed `96%` on sarcasm while missing `75%`). Pair `jev` with a cross-family judge; human-review the `10–20%` disagreement band and spot-check `10%` of consensus passes.
 4. **Pre-Registered Blind Stratified Human Sheets (`reports/*lens-bars*`):**
-   - Freeze prompt/question SHA-256 on `dev` half, then draw a shuffled blind `sheet.md` strictly from `held` half across three strata: `members` (`20`), `baseline-only` (`10`, nearest by `BAAI/bge-small-en-v1.5`), and `near-misses` (`10`).
-   - Human marks `in | out | ?` alone (`0` model marks allowed; `?` excluded from rates and reported beside them). Require passing **both** absolute precision (`>= 0.80` with **Wilson 95% CI**) and beating the weighted embedding baseline strictly (`>` tie fails).
+   - Freeze prompt/question SHA-256 on `dev` half, then draw a shuffled blind `sheet.md` strictly from `held` half across three strata: `members` (`20`, `10` in bars-1), `baseline-only` (`10`, nearest by `BAAI/bge-small-en-v1.5`), and `near-misses` (`10`).
+   - Human marks `in | out | ?` alone (`0` model marks allowed; `?` excluded from rates and reported beside them). Require passing **both** point precision `>= 0.80` (Wilson 95% CI reported beside, not gated) and strictly beating the weighted embedding baseline (`>` tie fails).
