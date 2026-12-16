@@ -1,0 +1,553 @@
+from __future__ import annotations
+
+import json
+import re
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Any, Protocol
+
+DEFAULT_OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+PRICE_DRIFT_TOLERANCE_USD = 1e-4
+
+
+class RoleSurface(StrEnum):
+    OPENROUTER_CHAT = "openrouter_chat"
+    OPENROUTER_OR_DIRECT = "openrouter_or_direct"
+    OPENROUTER_SYSTEMONE = "openrouter_systemone"
+    OPENROUTER_OR_SUBAGENT = "openrouter_or_subagent"
+    HARNESS_AND_OPENROUTER = "harness_and_openrouter"
+    LOCAL_OR_INTERNAL = "local_or_internal"
+
+
+class BanSeverity(StrEnum):
+    BANNED = "banned"
+    UNPINNED = "unpinned"
+
+
+@dataclass(frozen=True)
+class RoleSpec:
+    name: str
+    primary: str
+    fallback: str
+    surface: RoleSurface
+    effort: str
+    require_parameters: bool
+    forbid_temperature: bool
+    cold_context_required: bool
+    expected_input_cost_per_1m_usd: float
+    expected_output_cost_per_1m_usd: float
+    required_input_modalities: tuple[str, ...]
+    required_output_modalities: tuple[str, ...]
+    required_parameters: tuple[str, ...]
+    notes: str
+    max_tokens: int | None = None
+    harness_alias: str | None = None
+    fallback_harness_alias: str | None = None
+    pinned_direct_slug: str | None = None
+    smoke_test_slug: str | None = None
+    local_embedding_slug: str | None = None
+    local_asr_slug: str | None = None
+    forbid_ocr_and_judgment: bool = False
+    cross_family_preferred: bool = False
+
+
+@dataclass(frozen=True)
+class RolesConfig:
+    schema_version: int
+    updated_utc: str
+    default_openrouter_url: str
+    require_parameters_default: bool
+    data_collection_default: str
+    roles: dict[str, RoleSpec]
+
+
+@dataclass(frozen=True)
+class BanRule:
+    rule_id: str
+    pattern: str
+    compiled: re.Pattern[str]
+    severity: BanSeverity
+    replacement: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class DriftNote:
+    repo: str
+    location: str
+    slugs: tuple[str, ...]
+    issue: str
+
+
+@dataclass(frozen=True)
+class BanlistConfig:
+    schema_version: int
+    updated_utc: str
+    rules: tuple[BanRule, ...]
+    drift_findings: tuple[DriftNote, ...]
+
+
+@dataclass(frozen=True)
+class ProviderModelRecord:
+    model_id: str
+    context_length: int
+    input_modalities: tuple[str, ...]
+    output_modalities: tuple[str, ...]
+    supported_parameters: tuple[str, ...]
+    prompt_per_1m_usd: float
+    completion_per_1m_usd: float
+
+
+@dataclass(frozen=True)
+class ProviderSnapshot:
+    schema_version: int
+    source_url: str
+    synced_at_utc: str
+    model_count: int
+    models: dict[str, ProviderModelRecord]
+
+
+@dataclass(frozen=True)
+class SyncReport:
+    snapshot_path: Path
+    model_count: int
+    used_offline_snapshot: bool
+    errors: tuple[str, ...]
+    price_changes: tuple[str, ...]
+
+
+class CatalogFetcher(Protocol):
+    def fetch_models_payload(self) -> dict[str, Any]: ...
+
+
+class HttpCatalogFetcher:
+    def __init__(self, url: str = DEFAULT_OPENROUTER_MODELS_URL, timeout_sec: float = 20.0) -> None:
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError(f"catalog url must use https: {url!r}")
+        self._url = url
+        self._timeout_sec = timeout_sec
+
+    def fetch_models_payload(self) -> dict[str, Any]:
+        req = urllib.request.Request(  # noqa: S310 - scheme validated as https in __init__
+            self._url,
+            headers={"Accept": "application/json", "User-Agent": "goetics-sync/0.0.0"},
+        )
+        with urllib.request.urlopen(req, timeout=self._timeout_sec) as resp:  # noqa: S310
+            payload: Any = json.load(resp)
+        if not isinstance(payload, dict):
+            raise TypeError("openrouter response root must be a JSON object")
+        return payload
+
+
+class FileCatalogFetcher:
+    def __init__(self, source_path: Path) -> None:
+        self._source_path = source_path
+
+    def fetch_models_payload(self) -> dict[str, Any]:
+        payload: Any = json.loads(self._source_path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise TypeError(f"catalog payload in {self._source_path} must be a JSON object")
+        return payload
+
+
+def _require_str(mapping: dict[str, Any], key: str, context: str) -> str:
+    val = mapping.get(key)
+    if not isinstance(val, str) or not val.strip():
+        raise ValueError(f"{context}.{key} must be a non-empty string, got {val!r}")
+    return val.strip()
+
+
+def _optional_str(mapping: dict[str, Any], key: str, context: str) -> str | None:
+    val = mapping.get(key)
+    if val is None:
+        return None
+    if not isinstance(val, str) or not val.strip():
+        raise ValueError(f"{context}.{key} must be a non-empty string when present, got {val!r}")
+    return val.strip()
+
+
+def _require_bool(mapping: dict[str, Any], key: str, context: str, *, default: bool | None = None) -> bool:
+    if key not in mapping and default is not None:
+        return default
+    val = mapping.get(key)
+    if not isinstance(val, bool):
+        raise TypeError(f"{context}.{key} must be a boolean, got {val!r}")
+    return val
+
+
+def _require_float(mapping: dict[str, Any], key: str, context: str) -> float:
+    val = mapping.get(key)
+    if isinstance(val, bool) or not isinstance(val, int | float):
+        raise TypeError(f"{context}.{key} must be a number, got {val!r}")
+    return float(val)
+
+
+def _require_str_tuple(mapping: dict[str, Any], key: str, context: str) -> tuple[str, ...]:
+    val = mapping.get(key)
+    if not isinstance(val, list) or not all(isinstance(item, str) and item.strip() for item in val):
+        raise ValueError(f"{context}.{key} must be a list of non-empty strings, got {val!r}")
+    return tuple(item.strip() for item in val)
+
+
+def load_roles_config(path: Path) -> RolesConfig:
+    raw: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
+    schema_version = raw.get("schema_version")
+    if schema_version != 1:
+        raise ValueError(f"roles.toml schema_version must be 1, got {schema_version!r}")
+    updated_utc = _require_str(raw, "updated_utc", "roles")
+    default_url = _require_str(raw, "default_openrouter_url", "roles")
+    defaults = raw.get("openrouter_defaults")
+    if not isinstance(defaults, dict):
+        raise TypeError("roles.toml [openrouter_defaults] table is required")
+    req_params_default = _require_bool(defaults, "require_parameters", "openrouter_defaults")
+    data_coll_default = _require_str(defaults, "data_collection", "openrouter_defaults")
+
+    roles_table = raw.get("roles")
+    if not isinstance(roles_table, dict) or not roles_table:
+        raise ValueError("roles.toml [roles] table must define at least one role")
+
+    roles: dict[str, RoleSpec] = {}
+    for role_name, entry in roles_table.items():
+        if not isinstance(entry, dict):
+            raise TypeError(f"roles.{role_name} must be a TOML table")
+        ctx = f"roles.{role_name}"
+        surface_raw = _require_str(entry, "surface", ctx)
+        try:
+            surface = RoleSurface(surface_raw)
+        except ValueError as err:
+            raise ValueError(f"{ctx}.surface unknown value {surface_raw!r}") from err
+        max_tokens_raw = entry.get("max_tokens")
+        if max_tokens_raw is not None and (
+            isinstance(max_tokens_raw, bool) or not isinstance(max_tokens_raw, int) or max_tokens_raw <= 0
+        ):
+            raise ValueError(f"{ctx}.max_tokens must be a positive integer, got {max_tokens_raw!r}")
+        roles[role_name] = RoleSpec(
+            name=role_name,
+            primary=_require_str(entry, "primary", ctx),
+            fallback=_require_str(entry, "fallback", ctx),
+            surface=surface,
+            effort=_require_str(entry, "effort", ctx),
+            require_parameters=_require_bool(entry, "require_parameters", ctx),
+            forbid_temperature=_require_bool(entry, "forbid_temperature", ctx),
+            cold_context_required=_require_bool(entry, "cold_context_required", ctx),
+            expected_input_cost_per_1m_usd=_require_float(entry, "expected_input_cost_per_1m_usd", ctx),
+            expected_output_cost_per_1m_usd=_require_float(entry, "expected_output_cost_per_1m_usd", ctx),
+            required_input_modalities=_require_str_tuple(entry, "required_input_modalities", ctx),
+            required_output_modalities=_require_str_tuple(entry, "required_output_modalities", ctx),
+            required_parameters=_require_str_tuple(entry, "required_parameters", ctx),
+            notes=_require_str(entry, "notes", ctx),
+            max_tokens=max_tokens_raw,
+            harness_alias=_optional_str(entry, "harness_alias", ctx),
+            fallback_harness_alias=_optional_str(entry, "fallback_harness_alias", ctx),
+            pinned_direct_slug=_optional_str(entry, "pinned_direct_slug", ctx),
+            smoke_test_slug=_optional_str(entry, "smoke_test_slug", ctx),
+            local_embedding_slug=_optional_str(entry, "local_embedding_slug", ctx),
+            local_asr_slug=_optional_str(entry, "local_asr_slug", ctx),
+            forbid_ocr_and_judgment=_require_bool(entry, "forbid_ocr_and_judgment", ctx, default=False),
+            cross_family_preferred=_require_bool(entry, "cross_family_preferred", ctx, default=False),
+        )
+
+    return RolesConfig(
+        schema_version=1,
+        updated_utc=updated_utc,
+        default_openrouter_url=default_url,
+        require_parameters_default=req_params_default,
+        data_collection_default=data_coll_default,
+        roles=roles,
+    )
+
+
+def load_banlist_config(path: Path) -> BanlistConfig:
+    raw: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
+    schema_version = raw.get("schema_version")
+    if schema_version != 1:
+        raise ValueError(f"banlist.toml schema_version must be 1, got {schema_version!r}")
+    updated_utc = _require_str(raw, "updated_utc", "banlist")
+    banned_list = raw.get("banned")
+    if not isinstance(banned_list, list) or not banned_list:
+        raise ValueError("banlist.toml [[banned]] must contain at least one rule")
+
+    seen_ids: set[str] = set()
+    rules: list[BanRule] = []
+    for idx, item in enumerate(banned_list):
+        if not isinstance(item, dict):
+            raise TypeError(f"banlist.banned[{idx}] must be a table")
+        ctx = f"banlist.banned[{idx}]"
+        rule_id = _require_str(item, "id", ctx)
+        if rule_id in seen_ids:
+            raise ValueError(f"duplicate banlist rule id {rule_id!r}")
+        seen_ids.add(rule_id)
+        pattern = _require_str(item, "pattern", ctx)
+        try:
+            compiled = re.compile(rf"(?<![A-Za-z0-9._/-])(?:{pattern})(?![A-Za-z0-9._:-])")
+        except re.error as err:
+            raise ValueError(f"{ctx}.pattern invalid regex {pattern!r}: {err}") from err
+        sev_raw = _require_str(item, "severity", ctx)
+        try:
+            severity = BanSeverity(sev_raw)
+        except ValueError as err:
+            raise ValueError(f"{ctx}.severity unknown value {sev_raw!r}") from err
+        rules.append(
+            BanRule(
+                rule_id=rule_id,
+                pattern=pattern,
+                compiled=compiled,
+                severity=severity,
+                replacement=_require_str(item, "replacement", ctx),
+                reason=_require_str(item, "reason", ctx),
+            )
+        )
+
+    findings_raw = raw.get("drift_findings", [])
+    if not isinstance(findings_raw, list):
+        raise TypeError("banlist.toml drift_findings must be a list of tables")
+    drift_notes: list[DriftNote] = []
+    for idx, item in enumerate(findings_raw):
+        if not isinstance(item, dict):
+            raise TypeError(f"banlist.drift_findings[{idx}] must be a table")
+        ctx = f"banlist.drift_findings[{idx}]"
+        drift_notes.append(
+            DriftNote(
+                repo=_require_str(item, "repo", ctx),
+                location=_require_str(item, "location", ctx),
+                slugs=_require_str_tuple(item, "slugs", ctx),
+                issue=_require_str(item, "issue", ctx),
+            )
+        )
+
+    return BanlistConfig(
+        schema_version=1,
+        updated_utc=updated_utc,
+        rules=tuple(rules),
+        drift_findings=tuple(drift_notes),
+    )
+
+
+def _token_price_to_per_1m(raw_val: Any) -> float:
+    if raw_val is None:
+        return 0.0
+    price = float(str(raw_val))
+    if price < 0:
+        return -1.0
+    return round(price * 1_000_000.0, 6)
+
+
+def parse_openrouter_catalog(
+    payload: dict[str, Any],
+    *,
+    source_url: str = DEFAULT_OPENROUTER_MODELS_URL,
+    synced_at_utc: str | None = None,
+) -> ProviderSnapshot:
+    data = payload.get("data")
+    if not isinstance(data, list) or not data:
+        raise ValueError("openrouter catalog payload must contain a non-empty 'data' list")
+
+    models: dict[str, ProviderModelRecord] = {}
+    for entry in data:
+        if not isinstance(entry, dict):
+            continue
+        model_id = entry.get("id")
+        if not isinstance(model_id, str) or not model_id:
+            continue
+        arch = entry.get("architecture")
+        arch_dict = arch if isinstance(arch, dict) else {}
+        in_mod = arch_dict.get("input_modalities")
+        out_mod = arch_dict.get("output_modalities")
+        params = entry.get("supported_parameters")
+        pricing = entry.get("pricing")
+        pricing_dict = pricing if isinstance(pricing, dict) else {}
+        ctx_len = entry.get("context_length")
+        models[model_id] = ProviderModelRecord(
+            model_id=model_id,
+            context_length=int(ctx_len) if isinstance(ctx_len, int) else 0,
+            input_modalities=tuple(sorted(str(x) for x in in_mod)) if isinstance(in_mod, list) else (),
+            output_modalities=tuple(sorted(str(x) for x in out_mod)) if isinstance(out_mod, list) else (),
+            supported_parameters=tuple(sorted(str(x) for x in params)) if isinstance(params, list) else (),
+            prompt_per_1m_usd=_token_price_to_per_1m(pricing_dict.get("prompt")),
+            completion_per_1m_usd=_token_price_to_per_1m(pricing_dict.get("completion")),
+        )
+
+    if not models:
+        raise ValueError("no valid model records parsed from openrouter catalog")
+
+    stamp = synced_at_utc or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ordered = {mid: models[mid] for mid in sorted(models)}
+    return ProviderSnapshot(
+        schema_version=1,
+        source_url=source_url,
+        synced_at_utc=stamp,
+        model_count=len(ordered),
+        models=ordered,
+    )
+
+
+def write_provider_snapshot(snapshot: ProviderSnapshot, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    serialized = {
+        "schema_version": snapshot.schema_version,
+        "source_url": snapshot.source_url,
+        "synced_at_utc": snapshot.synced_at_utc,
+        "model_count": snapshot.model_count,
+        "models": [
+            {
+                "id": rec.model_id,
+                "context_length": rec.context_length,
+                "input_modalities": list(rec.input_modalities),
+                "output_modalities": list(rec.output_modalities),
+                "supported_parameters": list(rec.supported_parameters),
+                "prompt_per_1m_usd": rec.prompt_per_1m_usd,
+                "completion_per_1m_usd": rec.completion_per_1m_usd,
+            }
+            for rec in snapshot.models.values()
+        ],
+    }
+    path.write_text(json.dumps(serialized, indent=2) + "\n", encoding="utf-8")
+
+
+def load_provider_snapshot(path: Path) -> ProviderSnapshot:
+    raw: Any = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or raw.get("schema_version") != 1:
+        raise ValueError(f"invalid provider_snapshot.json at {path}")
+    entries = raw.get("models")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError(f"provider_snapshot.json at {path} contains no models")
+
+    models: dict[str, ProviderModelRecord] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        mid = _require_str(entry, "id", "snapshot.model")
+        models[mid] = ProviderModelRecord(
+            model_id=mid,
+            context_length=int(entry.get("context_length", 0)),
+            input_modalities=_require_str_tuple(entry, "input_modalities", f"snapshot.{mid}"),
+            output_modalities=_require_str_tuple(entry, "output_modalities", f"snapshot.{mid}"),
+            supported_parameters=_require_str_tuple(entry, "supported_parameters", f"snapshot.{mid}"),
+            prompt_per_1m_usd=_require_float(entry, "prompt_per_1m_usd", f"snapshot.{mid}"),
+            completion_per_1m_usd=_require_float(entry, "completion_per_1m_usd", f"snapshot.{mid}"),
+        )
+
+    return ProviderSnapshot(
+        schema_version=1,
+        source_url=_require_str(raw, "source_url", "snapshot"),
+        synced_at_utc=_require_str(raw, "synced_at_utc", "snapshot"),
+        model_count=len(models),
+        models=models,
+    )
+
+
+def verify_roles_against_snapshot(
+    roles_cfg: RolesConfig,
+    snapshot: ProviderSnapshot,
+    previous_snapshot: ProviderSnapshot | None = None,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    errors: list[str] = []
+    price_changes: list[str] = []
+
+    for role in roles_cfg.roles.values():
+        candidate_slugs: list[tuple[str, str, bool]] = [
+            ("primary", role.primary, True),
+            ("fallback", role.fallback, False),
+        ]
+        if role.smoke_test_slug and "/" in role.smoke_test_slug:
+            candidate_slugs.append(("smoke_test_slug", role.smoke_test_slug, False))
+
+        for slot_label, slug, check_expected_price in candidate_slugs:
+            if "/" not in slug:
+                continue
+            rec = snapshot.models.get(slug)
+            if rec is None:
+                errors.append(
+                    f"roles.{role.name}.{slot_label} slug {slug!r} does not exist in OpenRouter catalog"
+                )
+                continue
+
+            missing_in = [m for m in role.required_input_modalities if m not in rec.input_modalities]
+            if missing_in:
+                errors.append(
+                    f"roles.{role.name}.{slot_label} ({slug}) missing required input modalities {missing_in}; "
+                    f"catalog has {list(rec.input_modalities)}"
+                )
+            missing_out = [m for m in role.required_output_modalities if m not in rec.output_modalities]
+            if missing_out:
+                errors.append(
+                    f"roles.{role.name}.{slot_label} ({slug}) missing required output modalities {missing_out}; "
+                    f"catalog has {list(rec.output_modalities)}"
+                )
+            if slot_label == "primary" or role.surface != RoleSurface.OPENROUTER_SYSTEMONE:
+                missing_params = [p for p in role.required_parameters if p not in rec.supported_parameters]
+                if missing_params:
+                    errors.append(
+                        f"roles.{role.name}.{slot_label} ({slug}) missing required parameters {missing_params}; "
+                        f"catalog has {list(rec.supported_parameters)}"
+                    )
+            if role.forbid_ocr_and_judgment and "image" not in rec.output_modalities:
+                errors.append(
+                    f"roles.{role.name}.{slot_label} ({slug}) is marked image-gen only but lacks 'image' output modality"
+                )
+
+            if check_expected_price and (
+                abs(rec.prompt_per_1m_usd - role.expected_input_cost_per_1m_usd) > PRICE_DRIFT_TOLERANCE_USD
+                or abs(rec.completion_per_1m_usd - role.expected_output_cost_per_1m_usd)
+                > PRICE_DRIFT_TOLERANCE_USD
+            ):
+                price_changes.append(
+                    f"roles.{role.name} ({slug}): expected ${role.expected_input_cost_per_1m_usd}/"
+                    f"${role.expected_output_cost_per_1m_usd} per 1M, live catalog has "
+                    f"${rec.prompt_per_1m_usd}/${rec.completion_per_1m_usd} per 1M"
+                )
+
+            if previous_snapshot is not None and slug in previous_snapshot.models:
+                prev = previous_snapshot.models[slug]
+                if (
+                    abs(rec.prompt_per_1m_usd - prev.prompt_per_1m_usd) > PRICE_DRIFT_TOLERANCE_USD
+                    or abs(rec.completion_per_1m_usd - prev.completion_per_1m_usd) > PRICE_DRIFT_TOLERANCE_USD
+                ):
+                    price_changes.append(
+                        f"snapshot delta ({slug}): ${prev.prompt_per_1m_usd}/${prev.completion_per_1m_usd} -> "
+                        f"${rec.prompt_per_1m_usd}/${rec.completion_per_1m_usd} per 1M"
+                    )
+
+    deduped_prices = tuple(dict.fromkeys(price_changes))
+    return tuple(errors), deduped_prices
+
+
+def sync_models(
+    repo_root: Path,
+    *,
+    fetcher: CatalogFetcher | None = None,
+    allow_offline: bool = False,
+) -> SyncReport:
+    roles_cfg = load_roles_config(repo_root / "models" / "roles.toml")
+    snapshot_path = repo_root / "models" / "provider_snapshot.json"
+    previous_snapshot = load_provider_snapshot(snapshot_path) if snapshot_path.is_file() else None
+    active_fetcher: CatalogFetcher = fetcher or HttpCatalogFetcher()
+
+    used_offline = False
+    try:
+        payload = active_fetcher.fetch_models_payload()
+        snapshot = parse_openrouter_catalog(payload)
+        write_provider_snapshot(snapshot, snapshot_path)
+    except (urllib.error.URLError, TimeoutError, OSError) as err:
+        if not allow_offline or previous_snapshot is None:
+            raise SystemExit(
+                f"failed to fetch OpenRouter catalog ({err}); pass --allow-offline with an existing snapshot"
+            ) from err
+        snapshot = previous_snapshot
+        used_offline = True
+
+    errors, price_changes = verify_roles_against_snapshot(roles_cfg, snapshot, previous_snapshot)
+    return SyncReport(
+        snapshot_path=snapshot_path,
+        model_count=snapshot.model_count,
+        used_offline_snapshot=used_offline,
+        errors=errors,
+        price_changes=price_changes,
+    )

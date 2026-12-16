@@ -1,0 +1,58 @@
+---
+name: goetics
+description: >-
+  Progressive-disclosure routing table, architectural blueprints, extraction/eval patterns,
+  harness cache mechanics, and cold-context adversarial audits for AI agent engineering.
+  Load whenever selecting LLM slugs, designing agent harnesses or ETL pipelines, writing
+  evals/judges, or running cold-context code and causality audits.
+---
+
+# Goetics Task Router
+
+Read **only** the 1–2 files matching your active task. Do not bulk-load this repository into prompt context.
+
+## 1. Model Selection & Provider Routing (Mandatory Before Emitting Any Model Slug)
+
+| Current Agent Task | Read Only |
+|---|---|
+| Choose an LLM slug, effort tier, fallback, or OpenRouter provider guard | [models/roles.toml](models/roles.toml) |
+| Check deprecated/unpinned fossil slugs before writing configs or tests | [models/banlist.toml](models/banlist.toml) |
+
+## 2. System & Harness Blueprints
+
+| Current Agent Task | Read Only |
+|---|---|
+| Build a diagnostic/investigative agent harness, bounded evidence store, or redaction gate | [blueprints/bounded_diagnostic_harness.md](blueprints/bounded_diagnostic_harness.md) |
+| Design Git-diffable domain knowledge packs, deterministic check pipelines, or citation digests | [blueprints/knowledge_pack_spec.md](blueprints/knowledge_pack_spec.md) |
+| Build an audio/utterance -> atomic observation -> clustering -> graph pipeline or job queue | [blueprints/observation_association_etl.md](blueprints/observation_association_etl.md) |
+| Combine causal deterministic math/geometry with rendered PNG/JSON state and an event-triggered LLM judge | [blueprints/deterministic_plus_llm.md](blueprints/deterministic_plus_llm.md) |
+
+## 3. Prompting, Extraction & Evaluation Mechanics
+
+| Current Agent Task | Read Only |
+|---|---|
+| Enforce Pydantic/JSON schemas across providers, prevent reasoning truncation, or bound retries/spend | [patterns/structured_extraction.md](patterns/structured_extraction.md) |
+| Design evals, rubrics, calibrated atomic Noul / SSR-anchor scoring, or pre-registered blind sheets | [patterns/rating_and_eval_design.md](patterns/rating_and_eval_design.md) |
+| Implement Advocate-vs-Critic judges, cross-family statement editors, override checks, or decision ledgers | [patterns/adversarial_judges.md](patterns/adversarial_judges.md) |
+
+## 4. Coding Harness & Execution Workflows
+
+| Current Agent Task | Read Only |
+|---|---|
+| Protect prefix KV-caches across effort switches, Orchestrator handoffs, TTL windows, and org lint rules | [harnesses/cache_and_effort.md](harnesses/cache_and_effort.md) |
+| Split Builder vs. cold-context Auditor sessions with read-only mounts and zero-secret scan boundaries | [harnesses/cold_context_workflows.md](harnesses/cold_context_workflows.md) |
+
+## 5. Cold-Context Adversarial Audit Checklists
+
+| Current Agent Task | Read Only |
+|---|---|
+| Audit quantitative backtests, MTF bar-close causality, DST buckets, execution fills, or DSR trial math | [audits/quant_causality_and_dsr.md](audits/quant_causality_and_dsr.md) |
+| Audit extraction pipelines, eval splits, `0 == 0` vacuous tests, silent fallbacks, or judge self-preference | [audits/extraction_and_eval_honesty.md](audits/extraction_and_eval_honesty.md) |
+| Audit egress boundaries, line-preserving secret scrubbing, read-only sandboxes, or `.gitignore` traps | [audits/bounded_security_and_egress.md](audits/bounded_security_and_egress.md) |
+
+## Non-Negotiable Baseline Rules
+
+1. **Bind to role slots, never raw slugs:** Resolve models via [models/roles.toml](models/roles.toml) and verify zero matches in [models/banlist.toml](models/banlist.toml).
+2. **Require OpenRouter parameter enforcement:** Every structured OpenRouter `/chat/completions` call must set `provider.require_parameters = true` and `provider.data_collection = "deny"`.
+3. **Never route OCR or JSON judgment to `image_gen_assets`:** `google/gemini-nano-banana-*` emits pixel/SVG assets and lacks `structured_outputs`.
+4. **Cold context + cross-family for audits:** Never audit code, gists, or statistical claims inside the builder session that authored them.

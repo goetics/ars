@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+import shutil
+import urllib.error
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from goetics.catalog import (
+    load_provider_snapshot,
+    load_roles_config,
+    parse_openrouter_catalog,
+    sync_models,
+    verify_roles_against_snapshot,
+)
+from goetics.cli import main
+
+
+class FakeCatalogFetcher:
+    def __init__(self, models: list[dict[str, Any]]) -> None:
+        self._payload = {"data": models}
+
+    def fetch_models_payload(self) -> dict[str, Any]:
+        return self._payload
+
+
+class OfflineCatalogFetcher:
+    def fetch_models_payload(self) -> dict[str, Any]:
+        raise urllib.error.URLError("simulated offline sandbox")
+
+
+def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.000000036") -> list[dict[str, Any]]:
+    full_params = [
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+    ]
+    return [
+        {
+            "id": "deepseek/deepseek-v4.1-flash-1214",
+            "context_length": 1048576,
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": flash_prompt_price, "completion": "0.0000005"},
+        },
+        {
+            "id": "google/gemini-3.8-flash",
+            "context_length": 1048576,
+            "architecture": {"input_modalities": ["text", "image", "audio"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "0.000000825", "completion": "0.000004125"},
+        },
+        {
+            "id": "anthropic/claude-opus-5.5",
+            "context_length": 1000000,
+            "architecture": {"input_modalities": ["text", "image", "file"], "output_modalities": ["text"]},
+            "supported_parameters": [p for p in full_params if p != "temperature"],
+            "pricing": {"prompt": "0.000004", "completion": "0.00002"},
+        },
+        {
+            "id": "openai/gpt-6.2-sol",
+            "context_length": 1050000,
+            "architecture": {"input_modalities": ["text", "image", "file"], "output_modalities": ["text"]},
+            "supported_parameters": [p for p in full_params if p != "temperature"],
+            "pricing": {"prompt": "0.000002", "completion": "0.00001"},
+        },
+        {
+            "id": "typesafe/jev-router",
+            "context_length": 1000000,
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "-1", "completion": "-1"},
+        },
+        {
+            "id": "openai/gpt-6.1-terra",
+            "context_length": 1050000,
+            "architecture": {"input_modalities": ["text", "image", "file"], "output_modalities": ["text"]},
+            "supported_parameters": [p for p in full_params if p != "temperature"],
+            "pricing": {"prompt": "0.000001", "completion": "0.000005"},
+        },
+        {
+            "id": "google/gemini-4-neon",
+            "context_length": 1048576,
+            "architecture": {"input_modalities": ["text", "image", "video"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "0.000003", "completion": "0.000015"},
+        },
+        {
+            "id": "thinkingmachines/inkling-2-small",
+            "context_length": 1048576,
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "0.00000015", "completion": "0.0000005"},
+        },
+        {
+            "id": "google/gemini-nano-banana-3",
+            "context_length": 131072,
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["image", "text"]},
+            "supported_parameters": ["max_tokens", "reasoning", "temperature", "tools"],
+            "pricing": {"prompt": "0.0000015", "completion": "0.0000075"},
+        },
+        {
+            "id": "google/gemini-nano-banana-2.1",
+            "context_length": 65536,
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["image", "text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "0.0000015", "completion": "0.0000075"},
+        },
+        {
+            "id": "google/gemini-4-carbon",
+            "context_length": 1048576,
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "0.000004", "completion": "0.00002"},
+        },
+        {
+            "id": "google/gemini-4-hydrogen",
+            "context_length": 1048576,
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "0.0000015", "completion": "0.0000075"},
+        },
+        {
+            "id": "deepseek/deepseek-v4-pro-0813",
+            "context_length": 1048576,
+            "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "0.00000066", "completion": "0.00000198"},
+        },
+        {
+            "id": "anthropic/claude-haiku-5.5",
+            "context_length": 1000000,
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+            "supported_parameters": [p for p in full_params if p != "temperature"],
+            "pricing": {"prompt": "0.0000001", "completion": "0.0000005"},
+        },
+        {
+            "id": "qwen/qwen4-35b-a3b",
+            "context_length": 1048576,
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "0.000000024", "completion": "0.000000144"},
+        },
+        {
+            "id": "ibm-granite/granite-4.2-8b",
+            "context_length": 131072,
+            "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+            "supported_parameters": full_params,
+            "pricing": {"prompt": "0.00000006", "completion": "0.00000015"},
+        },
+    ]
+
+
+def test_sync_models_writes_snapshot_and_handles_offline_fallback(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    shutil.copy2(repo_root / "models" / "roles.toml", models_dir / "roles.toml")
+
+    report = sync_models(tmp_path, fetcher=FakeCatalogFetcher(_synthetic_openrouter_models()))
+    assert report.errors == ()
+    assert report.price_changes == ()
+    assert report.used_offline_snapshot is False
+    assert report.model_count == 16
+    assert (models_dir / "provider_snapshot.json").is_file()
+
+    # Subsequent price shift is flagged both against expected_input_cost_per_1m_usd and previous snapshot.
+    report_repriced = sync_models(
+        tmp_path,
+        fetcher=FakeCatalogFetcher(_synthetic_openrouter_models(flash_prompt_price="0.00000030")),
+    )
+    assert report_repriced.errors == ()
+    assert len(report_repriced.price_changes) >= 1
+    assert any("deepseek/deepseek-v4.1-flash-1214" in msg for msg in report_repriced.price_changes)
+
+    # Offline fallback succeeds cleanly when allow_offline=True and snapshot already exists.
+    offline_report = sync_models(tmp_path, fetcher=OfflineCatalogFetcher(), allow_offline=True)
+    assert offline_report.used_offline_snapshot is True
+    assert offline_report.errors == ()
+
+    # Without allow_offline, network failure raises SystemExit.
+    with pytest.raises(SystemExit):
+        sync_models(tmp_path, fetcher=OfflineCatalogFetcher(), allow_offline=False)
+
+
+def test_verify_roles_rejects_missing_structured_outputs_or_modality() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    roles_cfg = load_roles_config(repo_root / "models" / "roles.toml")
+    broken_models = _synthetic_openrouter_models()
+    for entry in broken_models:
+        if entry["id"] == "deepseek/deepseek-v4.1-flash-1214":
+            entry["supported_parameters"] = ["max_tokens", "temperature"]
+        if entry["id"] == "openai/gpt-6.1-terra":
+            entry["architecture"] = {"input_modalities": ["text"], "output_modalities": ["text"]}
+
+    snapshot = parse_openrouter_catalog({"data": broken_models}, synced_at_utc="2026-12-16T00:00:00Z")
+    errors, _ = verify_roles_against_snapshot(roles_cfg, snapshot)
+    assert any("deepseek/deepseek-v4.1-flash-1214" in err and "structured_outputs" in err for err in errors)
+    assert any("openai/gpt-6.1-terra" in err and "image" in err for err in errors)
+
+
+def test_cli_sync_models_from_source_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    shutil.copy2(repo_root / "models" / "roles.toml", models_dir / "roles.toml")
+
+    src_json = tmp_path / "catalog.json"
+    import json
+
+    src_json.write_text(json.dumps({"data": _synthetic_openrouter_models()}), encoding="utf-8")
+    main(["--repo-root", str(tmp_path), "sync-models", "--source-file", str(src_json)])
+    out = json.loads(capsys.readouterr().out)
+    assert out["errors"] == []
+    loaded = load_provider_snapshot(models_dir / "provider_snapshot.json")
+    assert "openai/gpt-6.1-terra" in loaded.models

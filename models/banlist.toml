@@ -1,0 +1,99 @@
+# Banned fossil and unpinned LLM slugs that coding agents and runtime configs must NEVER emit.
+# Enforced across external repositories via `uv run goetics scan-repo <path>`.
+
+schema_version = 1
+updated_utc = "2026-12-16"
+
+[[banned]]
+id = "gemini_legacy_1_2"
+pattern = '(?:google/)?gemini-(?:1\.[05]|2\.[05])-[A-Za-z0-9._-]+'
+severity = "banned"
+replacement = "deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision)"
+reason = "Fossil 2024-2025 Gemini slugs; google/gemini-2.5-flash and google/gemini-2.5-pro are retired from OpenRouter."
+
+[[banned]]
+id = "gemini_3_early_generations"
+pattern = '(?:google/)?gemini-3\.[0-7]-[A-Za-z0-9._-]+'
+severity = "banned"
+replacement = "google/gemini-3.8-flash or google/gemini-4-hydrogen"
+reason = "Superseded Gemini 3.1/3.5/3.7 checkpoints with lower tool/extraction recall than gemini-3.8-flash and Gemini 4."
+
+[[banned]]
+id = "openai_legacy_gpt35_gpt4_o_series"
+pattern = '(?:openai/)?(?:gpt-3\.5-turbo|gpt-4(?:o|-turbo|-\d{4}|-vision)?|o1|o3|o4)(?:-[A-Za-z0-9._-]+)?'
+severity = "banned"
+replacement = "openai/gpt-6.1-terra or openai/gpt-6.2-sol"
+reason = "Fossil pre-GPT-6 OpenAI slugs with inferior multimodal schema adherence and stale cost/context limits."
+
+[[banned]]
+id = "openai_gpt5_non_cyber"
+pattern = '(?:openai/)?gpt-5(?:\.[0-5])?(?:-[A-Za-z0-9._-]+)?'
+severity = "banned"
+replacement = "openai/gpt-6.1-terra or openai/gpt-6.2-sol"
+reason = "Superseded GPT-5 generation slugs replaced by the GPT-6.1/6.2 Terra/Sol/Astra lineup."
+
+[[banned]]
+id = "claude_legacy_3_and_4"
+pattern = '(?:anthropic/)?claude-(?:3(?:-[57])?-[A-Za-z0-9._-]+|(?:opus|sonnet|haiku)-4[.-][0-9A-Za-z._-]+)'
+severity = "banned"
+replacement = "anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5"
+reason = "Pre-5.5 Claude checkpoints (3.x, 4.5, 4.6, 4.8) superseded on quality, context window (1M), and cache economics."
+
+[[banned]]
+id = "deepseek_legacy_v2_v3_r1"
+pattern = 'deepseek/(?:deepseek-chat(?:-v3(?:\.\d+)?)?|deepseek-reasoner|deepseek-r1(?:-[A-Za-z0-9._-]+)?|deepseek-v3(?:\.[0-9A-Za-z._-]+)?)'
+severity = "banned"
+replacement = "deepseek/deepseek-v4.1-flash-1214 or deepseek/deepseek-v4-pro-0813"
+reason = "Legacy DeepSeek V3/R1 checkpoints lacking V4.1 multimodal input and strict tool/JSON schema reliability."
+
+[[banned]]
+id = "deepseek_v4_unpinned_or_old_snapshot"
+pattern = 'deepseek/(?:deepseek-v4\.1-flash(?:-1017)?|deepseek-v4-pro|deepseek-v4-flash(?:-0731|-vision-exp)?)'
+severity = "unpinned"
+replacement = "deepseek/deepseek-v4.1-flash-1214 or deepseek/deepseek-v4-pro-0813"
+reason = "Unpinned floating alias or older V4 snapshot; pin -1214 (flash) or -0813 (pro) for reproducible evals."
+
+[[banned]]
+id = "deepseek_v41_flash_batch_no_schema"
+pattern = 'deepseek/deepseek-v4\.1-flash-1214:batch'
+severity = "banned"
+replacement = "deepseek/deepseek-v4.1-flash-1214"
+reason = "OpenRouter :batch endpoint for deepseek-v4.1-flash-1214 lacks structured_outputs support."
+
+[[banned]]
+id = "typesafe_jev_floating_latest"
+pattern = '(?:typesafe/)?jev-latest'
+severity = "unpinned"
+replacement = "jev-1.14.0 (or typesafe/jev-router with pinned version metadata)"
+reason = "Floating System One alias mutates calibrated probability distributions silently across runs."
+
+# Cross-repo baseline drift uncovered on 2026-12-16 (full line-level inventory in reports/repo_model_drift.md).
+[[drift_findings]]
+repo = "magicbeans"
+location = "src/magic_beans/config.py:63-64"
+slugs = ["google/gemini-2.5-flash", "google/gemini-2.5-pro"]
+issue = "Pydantic LLMConfig fallback defaults reference retired Gemini 2.5 slugs missing from OpenRouter, and OpenRouter HTTP calls omit provider.require_parameters=true."
+
+[[drift_findings]]
+repo = "beanmachine"
+location = "src/beanmachine/llm.py:19,21"
+slugs = ["google/gemini-3.7-flash", "deepseek/deepseek-v4-pro"]
+issue = "DEFAULT_RIFF_MODEL uses superseded gemini-3.7-flash, DEFAULT_CODER_CHALLENGER uses unpinned deepseek-v4-pro, and chat_completion omits provider.require_parameters=true."
+
+[[drift_findings]]
+repo = "ideamachine"
+location = "src/im/llm.py:18,29"
+slugs = ["claude-opus-4-8", "deepseek/deepseek-v4.1-flash"]
+issue = "FALLBACK_MODEL still targets claude-opus-4-8 ($5/$25 vs $4/$20 on claude-opus-5-5), and tests/test_llm.py:110 uses unpinned deepseek/deepseek-v4.1-flash."
+
+[[drift_findings]]
+repo = "compa"
+location = "defaults.yaml:29-30"
+slugs = ["gemini-3.5-flash-lite", "claude-sonnet-4-6"]
+issue = "Default lite and sonnet profiles remain on Gemini 3.5 and Claude Sonnet 4.6 while haiku moved to 5.5."
+
+[[drift_findings]]
+repo = "compa-engine"
+location = "internal/model/pricing/vertex.yaml:26-70"
+slugs = ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.1-pro", "gemini-3.5-flash", "gemini-3.5-flash-lite", "claude-haiku-4-5", "claude-sonnet-4-5", "claude-sonnet-4-6", "claude-opus-4-6", "claude-opus-4-8"]
+issue = "Bundled Vertex price table and live benchmark matrix retain 2.5/3.1/3.5 Gemini and 4.x Claude slugs; OpenAI/OpenRouter adapter omits provider.require_parameters."

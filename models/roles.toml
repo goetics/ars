@@ -1,0 +1,245 @@
+# Live functional model routing table (verified against OpenRouter /api/v1/models).
+# Agents and applications bind to functional role slots, never hardcoded vendor slugs in business logic.
+
+schema_version = 1
+updated_utc = "2026-12-16"
+default_openrouter_url = "https://openrouter.ai/api/v1"
+
+[openrouter_defaults]
+require_parameters = true
+data_collection = "deny"
+include_usage = true
+
+[roles.bulk_structured_etl]
+primary = "deepseek/deepseek-v4.1-flash-1214"
+fallback = "google/gemini-3.8-flash"
+surface = "openrouter_chat"
+effort = "medium"
+max_tokens = 32000
+require_parameters = true
+forbid_temperature = false
+cold_context_required = false
+expected_input_cost_per_1m_usd = 0.036
+expected_output_cost_per_1m_usd = 0.50
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["response_format", "structured_outputs"]
+notes = """
+High-volume JSON/Pydantic extraction where deterministic post-checks validate output. Always set
+provider.require_parameters=true and data_collection="deny" to block sub-providers that drop strict
+json_schema constraints or wrap output in Markdown fences. Budget max_tokens=32000 on OpenRouter
+(16000 starved reasoning+output on 9/150 im-evals episodes). Avoid the :batch variant (lacks
+structured_outputs) and note weekday UTC peak-window 2x pricing overrides ($0.30/$1.20 per 1M).
+"""
+
+[roles.high_fidelity_extraction]
+primary = "anthropic/claude-opus-5.5"
+fallback = "openai/gpt-6.2-sol"
+harness_alias = "claude-opus-5-5"
+surface = "openrouter_or_direct"
+effort = "medium"
+max_tokens = 16000
+require_parameters = true
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 4.00
+expected_output_cost_per_1m_usd = 20.00
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["response_format", "structured_outputs"]
+notes = """
+Reference reader when verbatim quote exactness and conversational pragmatics govern downstream graph
+integrity (im-evals B3 v5.3: 1.000 exact quotes, 0.992 deterministic checks, $0.0237/episode with
+ephemeral system-prompt cache_control at 0.05x read cost). Rejects temperature overrides; under ZDR,
+route through OpenRouter with provider.zdr=true and max_price=[4.0, 20.0].
+"""
+
+[roles.calibrated_atomic_screener]
+primary = "typesafe/jev-router"
+pinned_direct_slug = "jev-1.14.0"
+fallback = "openai/gpt-6.1-terra"
+surface = "openrouter_systemone"
+effort = "low"
+require_parameters = false
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = -1.0
+expected_output_cost_per_1m_usd = -1.0
+direct_systemone_input_cost_per_1m_usd = 0.042
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = []
+notes = """
+Calibrated binary probability engine (/api/v1/systemone, pinned jev-1.14.0 at $0.042/1M input, $0
+output). Pass typed state fields and atomic yes/no Noul questions with explicit true/false criteria;
+combine probabilities in Python (mean across 4 wordings for tensions, min for conjunctive analogies,
+>=0.39 pre-judge edge screen cutting 41-50% of pairs in im-evals B8).
+"""
+
+[roles.dense_chart_vision]
+primary = "openai/gpt-6.1-terra"
+fallback = "google/gemini-4-neon"
+surface = "openrouter_chat"
+effort = "low"
+max_tokens = 8192
+require_parameters = true
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 1.00
+expected_output_cost_per_1m_usd = 5.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["response_format", "structured_outputs"]
+notes = """
+0.0% schema drop on dense dual-panel mplfinance PNG overlays paired with frozen state.json
+(magicbeans Track 2 judge) and 0.975 agreement / 0.981 precision on pairwise edge classification
+(im-evals B4 at $0.00122/pair). Omit temperature (unsupported in OpenRouter parameter list for
+gpt-6.1-terra); control variance via reasoning_effort="low" and pre-computed numeric JSON state.
+"""
+
+[roles.neighborhood_synthesis]
+primary = "thinkingmachines/inkling-2-small"
+fallback = "openai/gpt-6.1-terra"
+surface = "openrouter_chat"
+effort = "medium"
+max_tokens = 16000
+require_parameters = true
+forbid_temperature = false
+cold_context_required = false
+expected_input_cost_per_1m_usd = 0.15
+expected_output_cost_per_1m_usd = 0.50
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["response_format", "structured_outputs"]
+notes = """
+Multi-node graph cluster summarization and cross-observation synthesis. Won 13/15 blind synthesis
+trials against openai/gpt-6.1-terra in ideamachine at under half the token cost.
+"""
+
+[roles.image_gen_assets]
+primary = "google/gemini-nano-banana-3"
+fallback = "google/gemini-nano-banana-2.1"
+surface = "openrouter_or_subagent"
+effort = "medium"
+require_parameters = false
+forbid_temperature = false
+forbid_ocr_and_judgment = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 1.50
+expected_output_cost_per_1m_usd = 7.50
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["image", "text"]
+required_parameters = []
+notes = """
+WARNING: Pixel/SVG asset generation and visual editing ONLY ($30/1M image output tokens). This slug
+does NOT support response_format or structured_outputs in OpenRouter. NEVER route OCR, chart
+inspection, or image-to-JSON judgment to gemini-nano-banana-*; use dense_chart_vision instead.
+"""
+
+[roles.coding_planner]
+primary = "google/gemini-4-carbon"
+fallback = "google/gemini-4-neon"
+harness_alias = "gemini-4-carbon"
+fallback_harness_alias = "gemini-4-neon"
+surface = "harness_and_openrouter"
+effort = "high"
+require_parameters = true
+forbid_temperature = false
+cold_context_required = false
+expected_input_cost_per_1m_usd = 4.00
+expected_output_cost_per_1m_usd = 20.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "tools"]
+notes = """
+Read-only codebase exploration, invariant specification, and multi-file execution planning at high
+or xhigh effort. Highest long-range discourse and back-reference resolution in im-evals v5.3 (0.914
+recall vs Opus ceiling). Keep effort fixed per session to retain the 95% prefix KV-cache discount.
+"""
+
+[roles.adversarial_auditor]
+primary = "google/gemini-4-carbon"
+fallback = "google/gemini-4-neon"
+harness_alias = "gemini-4-carbon"
+fallback_harness_alias = "gemini-4-neon"
+surface = "harness_and_openrouter"
+effort = "xhigh"
+require_parameters = true
+forbid_temperature = false
+cold_context_required = true
+cross_family_preferred = true
+expected_input_cost_per_1m_usd = 4.00
+expected_output_cost_per_1m_usd = 20.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "structured_outputs"]
+notes = """
+Cold-context adversarial code, causality, statistical, and redaction auditing at high/xhigh effort.
+MUST run in an isolated zero-history session with read-only workspace mounts so builder assumptions
+never contaminate audit priors, and cross-family from the generator whenever grading model outputs.
+"""
+
+[roles.coding_executor]
+primary = "google/gemini-4-neon"
+fallback = "google/gemini-4-hydrogen"
+harness_alias = "gemini-4-neon"
+fallback_harness_alias = "gemini-4-hydrogen"
+surface = "harness_and_openrouter"
+effort = "medium"
+require_parameters = true
+forbid_temperature = false
+cold_context_required = false
+expected_input_cost_per_1m_usd = 3.00
+expected_output_cost_per_1m_usd = 15.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "tools"]
+notes = """
+Fast multi-file implementation, refactoring, and test-loop execution at low/medium effort. Beware
+Orchestrator KV-cache TTL trade-offs: mid-thread switches between Carbon/Neon and Hydrogen discard
+model-specific KV tensors (forcing 100% uncached prefill), and tool runs exceeding the 5-10m cache
+TTL expire warm prefixes.
+"""
+
+[roles.fast_code_executor]
+primary = "openai/gpt-6.1-terra"
+fallback = "deepseek/deepseek-v4-pro-0813"
+smoke_test_slug = "anthropic/claude-haiku-5.5"
+surface = "openrouter_chat"
+effort = "low"
+max_tokens = 16000
+require_parameters = true
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 1.00
+expected_output_cost_per_1m_usd = 5.00
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["structured_outputs", "tools"]
+notes = """
+Programmatic code generation, AST lint auto-healing (beanmachine primary/challenger coder loop), and
+single-turn statement verification. Pin deepseek-v4-pro-0813 rather than floating deepseek-v4-pro.
+Use anthropic/claude-haiku-5.5 ($0.10/$0.50 <100k tokens) for cheap live CI tool/cache smoke tests.
+"""
+
+[roles.local_bounded]
+primary = "qwen/qwen4-35b-a3b"
+fallback = "ibm-granite/granite-4.2-8b"
+local_embedding_slug = "BAAI/bge-small-en-v1.5"
+local_asr_slug = "nvidia/parakeet-tdt-0.6b-v3"
+surface = "local_or_internal"
+egress_class = "local_only"
+effort = "low"
+require_parameters = true
+forbid_temperature = false
+cold_context_required = false
+expected_input_cost_per_1m_usd = 0.024
+expected_output_cost_per_1m_usd = 0.144
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["structured_outputs"]
+notes = """
+Mandatory for local_only or internal_network egress tiers (compa barred-account cases, hearsay local
+audio attribution, internal batch ledgering). Serve MoE weights (>=27B/35B-A3B) via vLLM/llama.cpp
+with grammar-constrained schemas; sub-3B models fail structured JSON extraction (<=59% accuracy).
+"""
