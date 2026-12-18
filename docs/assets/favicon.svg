@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="goetics">
+  <style>
+    .ink { fill: #1A1918; }
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #E8E4DA; }
+    }
+  </style>
+  <defs>
+    <mask id="goetics-toad-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120">
+      <rect x="0" y="0" width="120" height="120" fill="#ffffff"/>
+      <!-- Crown band jewels -->
+      <circle cx="50" cy="40" r="2.6" fill="#000000"/>
+      <circle cx="62" cy="39" r="3.0" fill="#000000"/>
+      <circle cx="74" cy="41" r="2.6" fill="#000000"/>
+      <!-- Heavy-lidded grumpy eyes -->
+      <path d="M 32 61 Q 42 58 50 62 Q 42 68 32 61 Z" fill="#000000"/>
+      <path d="M 62 62 Q 74 58 84 62 Q 74 69 62 62 Z" fill="#000000"/>
+      <!-- Wide open mouth cavity -->
+      <path d="M 24 80 C 38 72 78 72 94 82 C 92 98 80 105 60 105 C 38 105 26 97 24 80 Z" fill="#000000"/>
+    </mask>
+  </defs>
+  <g class="ink">
+    <!-- Eccentric jester-tipped crown -->
+    <path mask="url(#goetics-toad-cut)" d="
+      M 40 44
+      L 36 22
+      L 50 31
+      L 58 14
+      C 63 8 73 7 82 11
+      C 88 14 91 20 88 26
+      C 85 24 83 21 82 18
+      C 77 15 72 17 70 25
+      L 73 32
+      L 87 24
+      L 82 45
+      C 69 42 53 42 40 44 Z
+    "/>
+    <!-- Jester cap bell -->
+    <circle cx="91" cy="27" r="4.5"/>
+    <!-- Squat grumpy warty toad head -->
+    <path mask="url(#goetics-toad-cut)" d="
+      M 60 47
+      C 77 47 90 54 98 65
+      C 104 74 106 86 101 96
+      C 95 107 79 112 60 112
+      C 40 112 24 107 18 96
+      C 13 86 15 74 22 65
+      C 30 54 43 47 60 47 Z
+    "/>
+    <!-- Single bold pulled index card emerging from mouth cavity -->
+    <path d="
+      M 42 82
+      L 56 82
+      L 59 77
+      L 71 77
+      L 74 82
+      L 78 82
+      L 78 100
+      L 42 100 Z
+    "/>
+  </g>
+</svg>

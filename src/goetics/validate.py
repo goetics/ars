@@ -20,7 +20,7 @@ SKILL_MAX_LINES = 80
 SPEC_MAX_LINES = 150
 REPORT_MAX_LINES = 260
 
-SPEC_DIRECTORIES: tuple[str, ...] = ("blueprints", "patterns", "harnesses", "audits")
+SPEC_DIRECTORIES: tuple[str, ...] = ("blueprints", "patterns", "harnesses", "audits", "logos")
 
 ALLOWED_URL_HOSTS: frozenset[str] = frozenset(
     {
@@ -29,6 +29,7 @@ ALLOWED_URL_HOSTS: frozenset[str] = frozenset(
         "docs.typesafe.ai",
         "github.com",
         "antigravity.google",
+        "www.w3.org",
         "example.com",
         "example.org",
         "localhost",
@@ -151,7 +152,7 @@ MD_LINK_RE = re.compile(r"\[[^\]]+\]\(<?([^)#>\s]+)(?:#([^)>\s]+))?>?\)")
 MD_REF_LINK_RE = re.compile(r"^\s*\[[^\]]+\]:\s*<?([^#\s>]+)(?:#([^\s>]+))?>?", re.MULTILINE)
 MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 BACKTICK_PATH_RE = re.compile(
-    r"`((?:models|blueprints|patterns|harnesses|audits|reports)/[A-Za-z0-9._/-]+\.(?:md|toml|json))`"
+    r"`((?:models|blueprints|patterns|harnesses|audits|logos|reports)/[A-Za-z0-9._/-]+\.(?:md|toml|json))`"
 )
 
 

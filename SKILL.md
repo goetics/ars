@@ -2,9 +2,9 @@
 name: goetics
 description: >-
   Progressive-disclosure routing table, architectural blueprints, extraction/eval patterns,
-  harness cache mechanics, and cold-context adversarial audits for AI agent engineering.
+  harness cache mechanics, cold-context adversarial audits, and pluggable project logo specs.
   Load whenever selecting LLM slugs, designing agent harnesses or ETL pipelines, writing
-  evals/judges, or running cold-context code and causality audits.
+  evals/judges, running cold-context code/causality audits, or designing/auditing project logos.
 ---
 
 # Goetics Task Router
@@ -49,6 +49,14 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Audit quantitative backtests, MTF bar-close causality, DST buckets, execution fills, or DSR trial math | [audits/quant_causality_and_dsr.md](audits/quant_causality_and_dsr.md) |
 | Audit extraction pipelines, eval splits, `0 == 0` vacuous tests, silent fallbacks, or judge self-preference | [audits/extraction_and_eval_honesty.md](audits/extraction_and_eval_honesty.md) |
 | Audit egress boundaries, line-preserving secret scrubbing, read-only sandboxes, or `.gitignore` traps | [audits/bounded_security_and_egress.md](audits/bounded_security_and_egress.md) |
+
+## 6. Project Logos & Visual Identity
+
+| Current Agent Task | Read Only |
+|---|---|
+| Design or audit any project mark: workflow, deliverable tiers, and SVG hygiene | [logos/workflow.md](logos/workflow.md) |
+| Apply the `lowmagic` geometric mark & lockup system (`github.com/lowmagic`) | [logos/lowmagic.md](logos/lowmagic.md) |
+| Apply the `engraving` woodcut mark style (`github.com/nathancurry`) | [logos/engraving.md](logos/engraving.md) |
 
 ## Non-Negotiable Baseline Rules
 
