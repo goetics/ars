@@ -63,4 +63,4 @@ Every standalone mark uses **strictly two colors per file**:
 > The tool **`[concrete verb + object]`**.
 > Show **`[physical silhouette or diagram]`** and assign the accent to **`[specific active element]`**.
 > Match visual weight at `30 × 30` px against **`[two reference marks]`** on `#FCFBF7` and `#1B1A18`/`#0D1117`.
-> Propose 3 monochrome silhouettes first, pick the clearest that passes the grayscale and name-swap tests, then emit `120 × 120` SVGs (`#1A1918` / `#E8E4DA` ink, `role="img" aria-label="..."`, transparent mask/`evenodd` cutouts) with one sentence stating what the accent does.
+> Present a 3-logo monochrome contact sheet (`A`, `B`, `C` at `120 × 120` and `30 × 30` px) passing the grayscale and name-swap tests first, wait for selection, then emit `120 × 120` SVGs (`#1A1918` / `#E8E4DA` ink, `role="img" aria-label="..."`, transparent mask/`evenodd` cutouts) with one sentence stating what the accent does.
