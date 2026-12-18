@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "source_url": "https://openrouter.ai/api/v1/models",
-  "synced_at_utc": "2026-12-16T17:52:16Z",
+  "synced_at_utc": "2026-12-16T19:37:22Z",
   "model_count": 473,
   "models": [
     {
@@ -1882,8 +1882,8 @@
         "top_logprobs",
         "top_p"
       ],
-      "prompt_per_1m_usd": 0.79613,
-      "completion_per_1m_usd": 1.5594
+      "prompt_per_1m_usd": 0.75557,
+      "completion_per_1m_usd": 1.5087
     },
     {
       "id": "deepseek/deepseek-v4-pro-0813",
@@ -2089,8 +2089,8 @@
         "top_logprobs",
         "top_p"
       ],
-      "prompt_per_1m_usd": 0.036,
-      "completion_per_1m_usd": 0.5
+      "prompt_per_1m_usd": 0.035,
+      "completion_per_1m_usd": 0.22
     },
     {
       "id": "deepseek/deepseek-v4.1-flash-1214:batch",
@@ -3499,8 +3499,8 @@
         "top_logprobs",
         "top_p"
       ],
-      "prompt_per_1m_usd": 0.09,
-      "completion_per_1m_usd": 0.27
+      "prompt_per_1m_usd": 0.0765,
+      "completion_per_1m_usd": 0.2295
     },
     {
       "id": "google/gemma-4-26b-a4b-it:free",
@@ -3994,8 +3994,8 @@
         "text"
       ],
       "supported_parameters": [],
-      "prompt_per_1m_usd": 4.0,
-      "completion_per_1m_usd": 22.0
+      "prompt_per_1m_usd": 3.2,
+      "completion_per_1m_usd": 17.6
     },
     {
       "id": "kt/midm-k-3.0-pro",
@@ -8265,6 +8265,7 @@
       ],
       "supported_parameters": [
         "include_reasoning",
+        "max_completion_tokens",
         "max_tokens",
         "reasoning",
         "reasoning_effort",
@@ -8790,6 +8791,7 @@
         "logprobs",
         "max_tokens",
         "min_p",
+        "parallel_tool_calls",
         "presence_penalty",
         "reasoning",
         "reasoning_effort",
@@ -12870,8 +12872,8 @@
         "top_logprobs",
         "top_p"
       ],
-      "prompt_per_1m_usd": 0.036,
-      "completion_per_1m_usd": 0.5
+      "prompt_per_1m_usd": 0.035,
+      "completion_per_1m_usd": 0.22
     },
     {
       "id": "~deepseek/deepseek-flash-latest:tee",
@@ -13206,6 +13208,7 @@
       ],
       "supported_parameters": [
         "include_reasoning",
+        "max_completion_tokens",
         "max_tokens",
         "reasoning",
         "reasoning_effort",

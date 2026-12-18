@@ -8,15 +8,8 @@ Only runtime, pricing-table, and test/fixture code/config files are scanned (zer
 | Repository | Files scanned | Runtime stale/unpinned | Pricing/test fossils | Missing `require_parameters` |
 |---|---:|---:|---:|---:|
 | `ideamachine` | 192 | 2 | 7 | 0 |
-| `im-evals` | 1 | 0 | 0 | 0 |
-| `hearsay` | 66 | 0 | 0 | 0 |
-| `corral` | 27 | 0 | 0 | 0 |
 | `beanmachine` | 57 | 2 | 2 | 2 |
-| `beanmachine-reports` | 2 | 0 | 0 | 0 |
-| `compa` | 10 | 2 | 0 | 0 |
-| `compa-engine` | 443 | 0 | 55 | 2 |
-| `compa-experts` | 26 | 0 | 0 | 0 |
-| `magicbeans` | 42 | 2 | 0 | 4 |
+| `magicbeans` | 43 | 0 | 0 | 0 |
 
 ## 1. Active runtime model drift (upgrade priority)
 
@@ -26,10 +19,6 @@ Only runtime, pricing-table, and test/fixture code/config files are scanned (zer
 | `ideamachine` | `src/im/llm.py:29` | `claude-opus-4-8` | `banned` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
 | `beanmachine` | `src/beanmachine/llm.py:19` | `google/gemini-3.7-flash` | `banned` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
 | `beanmachine` | `src/beanmachine/llm.py:21` | `deepseek/deepseek-v4-pro` | `unpinned` | deepseek/deepseek-v4.1-flash-1214 or deepseek/deepseek-v4-pro-0813 |
-| `compa` | `defaults.yaml:29` | `gemini-3.5-flash-lite` | `banned` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa` | `defaults.yaml:30` | `claude-sonnet-4-6` | `banned` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `magicbeans` | `src/magic_beans/config.py:63` | `google/gemini-2.5-flash` | `banned` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
-| `magicbeans` | `src/magic_beans/config.py:64` | `google/gemini-2.5-pro` | `banned` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
 
 ## 2. Missing OpenRouter `provider.require_parameters` guards
 
@@ -37,12 +26,6 @@ Only runtime, pricing-table, and test/fixture code/config files are scanned (zer
 |---|---|---|
 | `beanmachine` | `src/beanmachine/llm.py:198` | OpenRouter /chat/completions client omits provider.require_parameters=true (sub-provider parameter routing unguarded) |
 | `beanmachine` | `src/beanmachine/llm.py:198` | OpenRouter client omits provider.data_collection="deny" |
-| `compa-engine` | `internal/model/openai/openai.go:180` | OpenRouter /chat/completions client omits provider.require_parameters=true (sub-provider parameter routing unguarded) |
-| `compa-engine` | `internal/model/openai/openai.go:180` | OpenRouter client omits provider.data_collection="deny" |
-| `magicbeans` | `src/magic_beans/corpus/extractor.py:126` | OpenRouter /chat/completions client omits provider.require_parameters=true (sub-provider parameter routing unguarded) |
-| `magicbeans` | `src/magic_beans/corpus/extractor.py:126` | OpenRouter client omits provider.data_collection="deny" |
-| `magicbeans` | `src/magic_beans/judge/evaluator.py:64` | OpenRouter /chat/completions client omits provider.require_parameters=true (sub-provider parameter routing unguarded) |
-| `magicbeans` | `src/magic_beans/judge/evaluator.py:64` | OpenRouter client omits provider.data_collection="deny" |
 
 ## 3. Pricing tables and test/fixture fossils
 
@@ -57,56 +40,3 @@ Only runtime, pricing-table, and test/fixture code/config files are scanned (zer
 | `ideamachine` | `tests/test_llm.py:110` | `test_or_fixture` | `deepseek/deepseek-v4.1-flash` | deepseek/deepseek-v4.1-flash-1214 or deepseek/deepseek-v4-pro-0813 |
 | `beanmachine` | `tests/test_playground.py:335` | `test_or_fixture` | `deepseek/deepseek-v4-pro` | deepseek/deepseek-v4.1-flash-1214 or deepseek/deepseek-v4-pro-0813 |
 | `beanmachine` | `tests/test_playground.py:366` | `test_or_fixture` | `deepseek/deepseek-v4-pro` | deepseek/deepseek-v4.1-flash-1214 or deepseek/deepseek-v4-pro-0813 |
-| `compa-engine` | `engine/check_live_test.go:954` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `engine/check_live_test.go:958` | `test_or_fixture` | `claude-sonnet-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `engine/check_live_test.go:960` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `engine/companion_live_test.go:34` | `test_or_fixture` | `claude-sonnet-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/config_test.go:30` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/config_test.go:33` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/config_test.go:34` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/config_test.go:36` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/config_test.go:250` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/config_test.go:256` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/config_test.go:262` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/config_test.go:317` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/config/config_test.go:318` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/config_test.go:348` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/config/layer_test.go:31` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/layer_test.go:33` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/layer_test.go:40` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/layer_test.go:96` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/config/layer_test.go:98` | `test_or_fixture` | `claude-sonnet-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/config/withmodel_test.go:15` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/config/withmodel_test.go:22` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/invocations/invocations_test.go:117` | `test_or_fixture` | `gemini-3.1-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/invocations/invocations_test.go:153` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/invocations/invocations_test.go:157` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/invocations/render_test.go:40` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/invocations/testdata/render.golden:24` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:43` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:44` | `test_or_fixture` | `gemini-2.5-flash` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:45` | `test_or_fixture` | `gemini-2.5-pro` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:47` | `test_or_fixture` | `claude-haiku-4-5-20251001` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:48` | `test_or_fixture` | `claude-sonnet-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:63` | `test_or_fixture` | `gemini-2.5-flash` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:72` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:81` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:87` | `test_or_fixture` | `gemini-2.5-flash-lite` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:88` | `test_or_fixture` | `gemini-2.5-flash` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:104` | `test_or_fixture` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:104` | `test_or_fixture` | `gemini-3.1-pro` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/model/pricing/pricing_test.go:109` | `test_or_fixture` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:26` | `pricing_or_catalog` | `gemini-3.5-flash` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:31` | `pricing_or_catalog` | `gemini-3.5-flash-lite` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:35` | `pricing_or_catalog` | `gemini-3.1-pro` | google/gemini-3.8-flash or google/gemini-4-hydrogen |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:40` | `pricing_or_catalog` | `gemini-2.5-pro` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:45` | `pricing_or_catalog` | `gemini-2.5-flash` | deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision) |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:51` | `pricing_or_catalog` | `claude-haiku-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:55` | `pricing_or_catalog` | `claude-sonnet-4-5` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:60` | `pricing_or_catalog` | `claude-sonnet-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:64` | `pricing_or_catalog` | `claude-opus-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/pricing/vertex.yaml:68` | `pricing_or_catalog` | `claude-opus-4-8` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/vertexanthropic/live_test.go:23` | `test_or_fixture` | `claude-sonnet-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/vertexanthropic/vertexanthropic_test.go:69` | `test_or_fixture` | `claude-sonnet-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/vertexanthropic/vertexanthropic_test.go:85` | `test_or_fixture` | `claude-sonnet-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
-| `compa-engine` | `internal/model/vertexanthropic/vertexanthropic_test.go:110` | `test_or_fixture` | `claude-sonnet-4-6` | anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5 |
