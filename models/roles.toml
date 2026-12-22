@@ -247,3 +247,161 @@ audio attribution, internal batch ledgering). Uses local self-hosted weight IDs 
 OpenRouter slugs). Serve MoE weights (>=27B/35B-A3B) via vLLM/llama.cpp with grammar-constrained
 schemas; sub-3B models fail structured JSON extraction (<=59% accuracy).
 """
+
+[roles.legion_orchestrator]
+primary = "google/gemini-4-neon"
+fallback = "openai/gpt-6.2-sol"
+harness_alias = "Gemini Neon (High)"
+fallback_harness_alias = "gpt-6.2-sol"
+surface = "harness_and_openrouter"
+effort = "high"
+require_parameters = true
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 3.00
+expected_output_cost_per_1m_usd = 15.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "tools"]
+notes = """
+Legion trunk orchestrator and serial integration/release lead. Holds the authoritative execution
+state (STATE.json), enforces file ownership and sensitivity gates, integrates worktree patches, and
+keeps one warm prefix KV-cache without writing bulk implementation code directly.
+"""
+
+[roles.legion_architect]
+primary = "google/gemini-4-carbon"
+fallback = "openai/gpt-6.3-astra"
+harness_alias = "Gemini Carbon (High)"
+fallback_harness_alias = "gpt-6.3-astra"
+surface = "harness_and_openrouter"
+effort = "high"
+require_parameters = true
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 4.00
+expected_output_cost_per_1m_usd = 20.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "tools"]
+notes = """
+Principal architect and escalation target for Phase 0 SPEC.md authoring, explicit state-machine and
+invariant design, consequential ADRs, and 2-strike root-cause pivots. Invoked at architectural
+boundaries rather than on every routine vertical slice.
+"""
+
+[roles.legion_prime_worker]
+primary = "intellect-4"
+fallback = "openai/gpt-6-luna"
+harness_alias = "prime-agent"
+fallback_harness_alias = "Gemini Helium (Medium)"
+surface = "cli_and_harness"
+egress_class = "external_provider"
+effort = "medium"
+require_parameters = true
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 0.0
+expected_output_cost_per_1m_usd = 0.0
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "structured_outputs", "tools"]
+notes = """
+Default $0 bounded implementation, mechanical refactor, and fixture/simulator worker via prime-runner
+(prime-agent CLI running intellect-4 in a detached Git worktree with --autonomous-gate). STRICTLY
+FORBIDDEN when sensitivity != 'nonsensitive'; falls back automatically to in-house Gemini Helium /
+Hydrogen or Codex GPT-6-Luna / GPT-6.2-Sol when sensitive, offline, or sandboxed.
+"""
+
+[roles.legion_inhouse_worker]
+primary = "openai/gpt-6.2-sol"
+fallback = "google/gemini-4-hydrogen"
+smoke_test_slug = "openai/gpt-6-luna"
+harness_alias = "Gemini Helium (High)"
+fallback_harness_alias = "Gemini Hydrogen (Medium)"
+surface = "harness_and_openrouter"
+egress_class = "internal_network"
+effort = "medium"
+require_parameters = true
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 2.00
+expected_output_cost_per_1m_usd = 10.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "structured_outputs", "tools"]
+notes = """
+In-house implementation and secondary worker when sensitivity='in_house' blocks external PRIME
+inference or prime-agent is unavailable. Pairs GPT-6.2-Sol ($2/$10) and ultra-cheap GPT-6-Luna
+($0.10/$0.50, smoke_test_slug) on Codex with Gemini Helium / Hydrogen workhorse subagents in
+Antigravity.
+"""
+
+[roles.legion_test_designer]
+primary = "openai/gpt-6.2-sol"
+fallback = "google/gemini-4-hydrogen"
+harness_alias = "Gemini Helium (High)"
+fallback_harness_alias = "gpt-6.2-sol"
+surface = "harness_and_openrouter"
+effort = "medium"
+require_parameters = true
+forbid_temperature = true
+cold_context_required = true
+cross_family_preferred = true
+cross_family_of = ["coding_executor"]
+expected_input_cost_per_1m_usd = 2.00
+expected_output_cost_per_1m_usd = 10.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "structured_outputs", "tools"]
+notes = """
+Cold-context blind test designer. Receives SPEC.md behavioral invariants and public contract stubs
+ONLY (zero implementation code or builder rationale) and emits high-value behavioral/property tests
+under locked test paths that implementation workers are forbidden from modifying.
+"""
+
+[roles.legion_code_reviewer]
+primary = "openai/gpt-6.2-sol"
+fallback = "google/gemini-4-carbon"
+harness_alias = "Gemini Carbon (High)"
+fallback_harness_alias = "gpt-6.2-sol"
+surface = "harness_and_openrouter"
+effort = "high"
+require_parameters = true
+forbid_temperature = true
+cold_context_required = true
+cross_family_preferred = true
+cross_family_of = ["coding_executor", "legion_orchestrator"]
+expected_input_cost_per_1m_usd = 2.00
+expected_output_cost_per_1m_usd = 10.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "structured_outputs", "tools"]
+notes = """
+Per-slice cold-context independent code reviewer. Challenges implementation diffs and assumptions
+against SPEC.md using a cross-family model wherever egress allows (Codex GPT-6.2-Sol reviewing
+Gemini/PRIME, or Gemini Carbon reviewing Codex/PRIME). Requires file:line evidence per finding.
+"""
+
+[roles.legion_adversarial_reviewer]
+primary = "openai/gpt-6.3-astra"
+fallback = "google/gemini-4-carbon"
+harness_alias = "Gemini Carbon (High)"
+fallback_harness_alias = "gpt-6.3-astra"
+surface = "harness_and_openrouter"
+effort = "xhigh"
+require_parameters = true
+forbid_temperature = true
+cold_context_required = true
+cross_family_preferred = true
+cross_family_of = ["coding_planner", "coding_executor", "legion_orchestrator"]
+expected_input_cost_per_1m_usd = 8.00
+expected_output_cost_per_1m_usd = 40.00
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "structured_outputs", "tools"]
+notes = """
+Milestone, release, and high-assurance cold-context adversarial reviewer at xhigh effort. Attacks
+state-machine invariants, concurrency, resource bounds, and test-gaming via executable failing
+repros. Reserve GPT-6.3-Astra ($8/$40) or Carbon High/XHigh ($4/$20) for high-consequence gates.
+"""

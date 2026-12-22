@@ -2,11 +2,9 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/goetics-lockup-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/goetics-lockup-light.svg">
-    <img alt="" src="docs/assets/goetics-lockup-light.svg" width="240">
+    <img alt="goetics" src="docs/assets/goetics-lockup-light.svg" width="240">
   </picture>
 </p>
-
-# goetics
 
 Executable, progressive-disclosure knowledge base, live model-routing layer, and cold-context audit suite for AI agent engineering.
 
@@ -16,7 +14,7 @@ Executable, progressive-disclosure knowledge base, live model-routing layer, and
 
 Every file in this repository must pass one admission rule: **it is directly consumed by a coding agent, runtime harness, or automated audit.**
 
-- **Belongs in `goetics` (runtime AI engineering & reusable agent specs):** live functional model slots (`models/roles.toml`) and fossil banlists (`models/banlist.toml`), context-window topologies, knowledge-pack schemas, structured-output and OpenRouter sub-provider guards, calibrated atomic/anchor evaluation mechanics, KV-cache preservation rules, drop-in cold-context adversarial audit prompts, and pluggable project logo design specs (`logos/`).
+- **Belongs in `goetics` (runtime AI engineering & reusable agent specs):** live functional model slots (`models/roles.toml`) and fossil banlists (`models/banlist.toml`), context-window topologies, knowledge-pack schemas, structured-output and OpenRouter sub-provider guards, calibrated atomic/anchor evaluation mechanics, KV-cache preservation rules, drop-in cold-context adversarial audit prompts, pluggable project logo design specs (`logos/`), and the `legion` autonomous multi-agent development workflow (`legion/`).
 - **Stays in `.github` (static language and repo standards):** Python/Go/SQL/container coding conventions (`uv`, `ruff`, `mypy --strict`, `pytest`, raw parameterized SQL, empty `__init__.py`, Protocol fakes over `unittest.mock`, `.org-standards` sync). Target repositories inherit static standards from `https://github.com/lowmagic/.github/tree/main/code-standards` (`docs/org-standards*.md`); `goetics` layers runtime AI mechanics on top without duplicating linter configs across repos.
 
 ## Progressive-disclosure design
@@ -31,6 +29,7 @@ patterns/                # 3 extraction, rating & adversarial-judge specs (<= 15
 harnesses/               # 2 KV-cache/effort & cold-context workflow specs (<= 150 lines each)
 audits/                  # 3 drop-in cold-context adversarial audit protocols (<= 150 lines each)
 logos/                   # Pluggable project logo workflow & visual style profiles (<= 150 lines each)
+legion/                  # Multi-agent autonomous development workflow, gates & prompts (<= 150 lines each)
 reports/                 # Cross-repo model drift inventory (repo_model_drift.md)
 src/goetics/             # Stdlib-only sync, validation & drift-scanning CLI
 ```

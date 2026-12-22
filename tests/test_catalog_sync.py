@@ -72,6 +72,20 @@ def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.000000036") -> 
             "pricing": {"prompt": "0.000002", "completion": "0.00001"},
         },
         {
+            "id": "openai/gpt-6.3-astra",
+            "context_length": 1050000,
+            "architecture": {"input_modalities": ["text", "image", "file"], "output_modalities": ["text"]},
+            "supported_parameters": [p for p in full_params if p != "temperature"],
+            "pricing": {"prompt": "0.000008", "completion": "0.00004"},
+        },
+        {
+            "id": "openai/gpt-6-luna",
+            "context_length": 1050000,
+            "architecture": {"input_modalities": ["text", "image", "file"], "output_modalities": ["text"]},
+            "supported_parameters": [p for p in full_params if p != "temperature"],
+            "pricing": {"prompt": "0.0000001", "completion": "0.0000005"},
+        },
+        {
             "id": "typesafe/jev-router",
             "context_length": 1000000,
             "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
@@ -168,7 +182,7 @@ def test_sync_models_writes_snapshot_and_handles_offline_fallback(tmp_path: Path
     assert report.errors == ()
     assert report.price_changes == ()
     assert report.used_offline_snapshot is False
-    assert report.model_count == 16
+    assert report.model_count == 18
     assert (models_dir / "provider_snapshot.json").is_file()
 
     # Subsequent price shift is flagged both against expected_input_cost_per_1m_usd and previous snapshot.

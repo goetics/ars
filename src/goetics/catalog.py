@@ -22,6 +22,7 @@ class RoleSurface(StrEnum):
     OPENROUTER_SYSTEMONE = "openrouter_systemone"
     OPENROUTER_OR_SUBAGENT = "openrouter_or_subagent"
     HARNESS_AND_OPENROUTER = "harness_and_openrouter"
+    CLI_AND_HARNESS = "cli_and_harness"
     LOCAL_OR_INTERNAL = "local_or_internal"
 
 

@@ -2,9 +2,9 @@
 name: goetics
 description: >-
   Progressive-disclosure routing table, architectural blueprints, extraction/eval patterns,
-  harness cache mechanics, cold-context adversarial audits, and pluggable project logo specs.
-  Load whenever selecting LLM slugs, designing agent harnesses or ETL pipelines, writing
-  evals/judges, running cold-context code/causality audits, or designing/auditing project logos.
+  harness cache mechanics, cold-context adversarial audits, project logo specs, and the Legion
+  multi-agent development workflow. Load whenever selecting LLM slugs, designing harnesses/ETL,
+  writing evals/judges, running cold audits, designing logos, or orchestrating Legion builds.
 ---
 
 # Goetics Task Router
@@ -57,6 +57,16 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Design or audit any project mark: workflow, deliverable tiers, and SVG hygiene | [logos/workflow.md](logos/workflow.md) |
 | Apply the `lowmagic` geometric mark & lockup system (`github.com/lowmagic`) | [logos/lowmagic.md](logos/lowmagic.md) |
 | Apply the `engraving` woodcut mark style (`github.com/nathancurry`) | [logos/engraving.md](logos/engraving.md) |
+
+## 7. Autonomous Multi-Agent Development (`legion`)
+
+| Current Agent Task | Read Only |
+|---|---|
+| Run or design a `legion` campaign, pick assurance tier, or check DoD/mitigations | [legion/workflow.md](legion/workflow.md) |
+| Route models (`PRIME`/`intellect-4` vs. in-house Gemini/Codex), tests, gates, or worktrees | [legion/routing_and_gates.md](legion/routing_and_gates.md) |
+| Bootstrap `AGENTS.md`, `SPEC.md`, `PLAN.md`, `STATE.json`, `usage.jsonl`, or `handoffs/` | [legion/state_and_templates.md](legion/state_and_templates.md) |
+| Load trunk Orchestrator, Architect, ADR escalation, Resume, or Release prompts | [legion/prompts_orchestrator.md](legion/prompts_orchestrator.md) |
+| Load isolated Worktree Worker, Blind Test, Cold/Adversarial Review, or Patch prompts | [legion/prompts_workers.md](legion/prompts_workers.md) |
 
 ## Non-Negotiable Baseline Rules
 
