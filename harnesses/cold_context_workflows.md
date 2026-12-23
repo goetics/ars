@@ -18,7 +18,23 @@ flowchart LR
    - Probe edge cases with adversarial synthetic inputs (`+1,800 pt` future flash spikes, 25-hour November DST `fold=1` fall-back, gap-down crashes across resting limits, inverted judge overrides, non-empty trigger counts `>= 10`).
    - Turn every defect into a deterministic regression test (`PYTHONHASHSEED=0 pytest`) and quantify exact before/after metric impact.
 
-## 2. Multi-Repo Workspace Mount & Scan Guardrails
+## 2. File-Backed Handoffs, Cold Audit Briefs & Thin Continuation Prompts
+
+Never dump full reviews or cross-session handoffs solely to chat or stdout. Every transition produces two parts: a **payload file on disk** and a **thin continuation prompt** (`3–5` lines) printed to the terminal/chat that points the next session to that file.
+
+1. **Deterministic Output Paths:**
+   - **Ad-hoc / cross-tool sessions:** `/tmp/handoffs/<repo>-<YYYYMMDD-HHMM>-<slug>.md` and `/tmp/reviews/<repo>-<YYYYMMDD-HHMM>-<slug>.md` (sandbox-writable, zero `git status` noise, readable across harnesses).
+   - **Legion / persistent campaigns:** `handoffs/NN-<slug>.md` and gitignored `/results/reviews/<NN>-<slug>.md` (or committed `reports/` when retaining a permanent milestone audit trail).
+2. **Warm Handoff vs. Cold Audit Brief:**
+   - **Warm Handoff** (`Builder -> Builder`, `Compaction -> Resume`, `Reviewer -> Builder`): carries full context, decisions, open questions, and next executable actions.
+   - **Cold Audit Brief** (`Builder -> Adversarial Reviewer`): still written to a file to eliminate copy-paste friction, **but stripped of builder rationales**. Include only objective pointers: repo path, target commit SHA or `git diff <base>` range, exact verification command, `SPEC.md` / invariant lines, `audits/*.md` checklist path, and target `OUTPUT_PATH`.
+3. **4-Step Adversarial Review Loop:**
+   1. **Freeze & Brief:** Snapshot the target diff/SHA and write a Cold Audit Brief with an explicit `OUTPUT_PATH`.
+   2. **Dispatch Cold Auditor:** Launch a fresh cross-family session/subagent with a thin prompt pointing to the brief (zero builder chat history).
+   3. **Persist Report, Return Summary Only:** Auditor writes the full report (`VERDICT`, `file:line` provenance, executable repros, severity) to `OUTPUT_PATH` and returns `<250` tokens to stdout/chat: `OUTPUT_PATH`, `VERDICT`, counts by severity, and a thin continuation prompt pointing the builder to `OUTPUT_PATH`.
+   4. **Triage & Regression Lock:** Builder reads `OUTPUT_PATH`, verifies repros with failing tests, applies minimal fixes, and locks regression tests.
+
+## 3. Multi-Repo Workspace Mount & Scan Guardrails
 
 When a harness mounts parent workspace directories containing sibling personal, client, or employer repositories, enforce four hard boundaries before any `find`, `grep`, `rg`, or file read:
 

@@ -46,24 +46,26 @@ Read ONLY `SPEC.md` lines `<A-B>` and the public contract stubs in `<stub-paths>
 
 ```text
 Act as an independent cold-context Code Reviewer (`roles.legion_code_reviewer`, cross-family from implementer).
-Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), `git diff <base>` across `owned_paths` + `test_paths`, and `Gate G1` output.
+Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), `git diff <base>` across `owned_paths` + `test_paths`, `Gate G1` output, and `OUTPUT_PATH` (`<e.g., results/reviews/NN-<slug>.md or /tmp/reviews/...>`).
 
 1. Challenge both the code and its underlying assumptions:
    - Verify every `[REQ]` and invariant in `SPEC.md` is enforced without silent fallbacks, swallowed errors, unbounded memory/loops, or race/ordering hazards.
    - Verify locked `test_paths` were not weakened, bypassed, or over-fitted with hardcoded fixture outputs.
    - Flag unnecessary abstraction, dead code, unapproved dependencies, or scope creep outside `owned_paths`.
 2. Every defect MUST cite `file:line`, broken invariant/requirement, concrete failure scenario, and minimal fix. Nitpicks without correctness, security, budget, or maintainability impact cannot block acceptance.
-3. Output JSON or structured markdown: `VERDICT` (`APPROVE | REQUEST_CHANGES`), findings ranked `CRITICAL | HIGH | MEDIUM | LOW`, and required regression tests for any `CRITICAL`/`HIGH` defect.
+3. Write the full structured markdown or JSON report to `OUTPUT_PATH`: `VERDICT` (`APPROVE | REQUEST_CHANGES`), findings ranked `CRITICAL | HIGH | MEDIUM | LOW`, and required regression tests for any `CRITICAL`/`HIGH` defect.
+4. In your final response, return ONLY (`<250` tokens): `OUTPUT_PATH`, `VERDICT`, finding counts by severity, and a 3–5 line thin continuation prompt pointing the builder to `OUTPUT_PATH`.
 ```
 
 ## 4. Cold-Context Adversarial Review Prompt (`legion_adversarial_reviewer`)
 
 ```text
-Act as a cold-context Adversarial Reviewer (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
+Act as a cold-context Adversarial Reviewer (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros and `OUTPUT_PATH` `<e.g., results/reviews/NN-<slug>-adversarial.md or /tmp/reviews/...>`). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
 
 1. Attack the milestone/system across: (a) invalid state reachability & invariant bypass, (b) concurrency, cancellation, partial-write & crash recovery, (c) resource exhaustion & latency cliff inputs, (d) secret/egress leakage (`audits/bounded_security_and_egress.md`), and (e) vacuous tests or acceptance-criteria gaming.
 2. Prose opinions ("might race") are insufficient: construct minimal executable counterexamples, failing property seeds, or concrete state-trace proofs, and state the cheapest experiment/fix that eliminates each flaw.
-3. Rank findings `CRITICAL | HIGH | MEDIUM | LOW` with exact `file:line` provenance and before/after risk impact.
+3. Write the full report to `OUTPUT_PATH`, ranking findings `CRITICAL | HIGH | MEDIUM | LOW` with exact `file:line` provenance, repros, and before/after risk impact.
+4. In your final response, return ONLY (`<250` tokens): `OUTPUT_PATH`, `VERDICT` (`APPROVE | REQUEST_CHANGES`), finding counts by severity, and a 3–5 line thin continuation prompt pointing the builder to `OUTPUT_PATH`.
 ```
 
 ## 5. Serial Integration & Verification Protocol (`legion_orchestrator`)

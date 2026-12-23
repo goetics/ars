@@ -15,6 +15,7 @@ STATE.json               # Machine-validated execution checkpoint & active routi
 docs/adr/ADR-NNN-*.md    # Immutable architectural decision records for consequential changes
 handoffs/NN-<slug>.md    # Concise (<1,500 tokens) immutable per-slice recovery summaries
 results/usage.jsonl      # Append-only measured/null token & cost ledger (gitignored under /results/)
+results/reviews/         # Gitignored full cold/adversarial review reports & audit briefs
 ```
 
 - **Explicitly Rejected Sprawl:** Do **not** create separate `ARCHITECTURE.md`, `INVARIANTS.md`, `CONCURRENCY.md`, `ERROR-HANDLING.md`, `TESTING.md`, or `DEPENDENCIES.md` (all belong as numbered sections inside `SPEC.md` + `pyproject.toml`/`Cargo.toml` lockfiles); merge `ROADMAP.md` + `BACKLOG.md` into `PLAN.md` during build; eliminate hand-edited `USAGE.md` prose (aggregate on demand directly from `results/usage.jsonl` with `jq`).
@@ -37,6 +38,7 @@ results/usage.jsonl      # Append-only measured/null token & cost ledger (gitign
 ## Role & Worktree Rules
 - **Orchestrator:** Maintain `STATE.json` and `PLAN.md`, enforce `owned_paths` vs. locked `test_paths`, integrate worktree patches serially, and append `results/usage.jsonl` (record unavailable counts as `null`; never estimate from character length).
 - **Workers:** Stay strictly inside assigned `owned_paths` in your detached worktree. Never modify locked blind tests, weaken assertions, add unapproved dependencies, or commit/push.
+- **Handoffs & Reviews:** Never dump full reviews or handoffs solely to stdout/chat. Write full reports to `results/reviews/` (or `handoffs/` / `/tmp/reviews/` ad-hoc) and return only the file path, verdict/severity summary, and a thin continuation prompt pointing the next session to that file.
 - **Epistemic Tags:** Label spec/review items `[REQ]`, `[ASSUMPTION]`, `[DECISION: ADR-NNN]`, or `[OPEN]`.
 ```
 
