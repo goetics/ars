@@ -62,8 +62,8 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Current Agent Task | Read Only |
 |---|---|
 | Run or design a `legion` campaign, pick assurance tier, or check DoD/mitigations | [legion/workflow.md](legion/workflow.md) |
-| Route models (`PRIME`/`intellect-4` vs. in-house Gemini/Codex), tests, gates, or worktrees | [legion/routing_and_gates.md](legion/routing_and_gates.md) |
-| Scaffold Legion campaign state (`SPEC.md`, `PLAN.md`, `STATE.json`, `usage.jsonl`, `handoffs/`) | [legion/state_and_templates.md](legion/state_and_templates.md) |
+| Route via `legion` CLI (`quota`/`route`/`lease`), tests, gates, or worktrees | [legion/routing_and_gates.md](legion/routing_and_gates.md) |
+| Scaffold campaign state (`SPEC.md`, `PLAN.md`, `STATE.json`, `legion record`/`report`) | [legion/state_and_templates.md](legion/state_and_templates.md) |
 | Load trunk Orchestrator, Architect, ADR escalation, Resume, or Release prompts | [legion/prompts_orchestrator.md](legion/prompts_orchestrator.md) |
 | Load isolated Worktree Worker, Blind Test, Cold/Adversarial Review, or Patch prompts | [legion/prompts_workers.md](legion/prompts_workers.md) |
 

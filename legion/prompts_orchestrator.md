@@ -10,17 +10,16 @@ Read `AGENTS.md`, `STATE.json`, `SPEC.md`, and `PLAN.md` (plus `handoffs/<last_v
 
 OPERATING RULES:
 1. Stay in your orchestrator lane: own task decomposition, contract stubs, worker dispatch, serial patch integration, gate verification, and `STATE.json` checkpoints. Delegate bulk implementation (>30 lines) to isolated worktree workers so your prefix KV-cache stays clean and fixed at one model/effort tier.
-2. Enforce the sensitivity gate in `STATE.json` and **explicitly pass stepped-down model + effort flags** on every delegation (native `invoke_subagent` `Model=<harness_alias>` — never `inherit` for workers/tests; `codex-runner` `--model <bare-slug> --effort <effort>` — never omit `--model`, which falls back to the local Codex default):
-   - `nonsensitive` + `prime_status == "ready"`: route bounded implementation, refactors, and fixtures to `PRIME / intellect-4` (`prime-runner` detached worktree with `--autonomous-gate`).
-   - `in_house` (or `PRIME` blocked): NEVER call external `prime-agent`; route primary workers to `legion_inhouse_worker` (`Gemini Helium (Medium)` / `codex-runner --model gpt-6.2-sol --effort medium`), routine/boilerplate/lightweight workers to `legion_secondary_worker` (`Gemini Hydrogen (Medium)` / `codex-runner --model gpt-6-luna --effort medium`), blind tests to `legion_test_designer` (`Gemini Helium (Medium)` / `codex-runner --model gpt-6.2-sol --effort medium`), and routine slice reviews to `legion_code_reviewer` (`codex-runner --model gpt-6.2-sol --effort medium` or cold `Gemini Neon (Medium)`). Reserve `Gemini Carbon (High)` / `codex-runner --model gpt-6.3-astra --effort high|xhigh` strictly for `legion_architect` (Phase 0 / ADRs / 2-strike escalations), `legion_adversarial_reviewer`, and `high-assurance` reviews.
-   - `local_only`: route strictly to `roles.local_bounded`.
+2. Delegate quota checks, provider/model selection, and lease tracking to `legion`:
+   - Before every dispatch, run `legion route --campaign-id <cid> --task-id <tid> --attempt-id <aid> --kind <kind> --sensitivity <tier> --assurance-tier <tier> [--author-provider <p>] --json` and pass the returned `(model, harness_alias, effort)` explicitly to `invoke_subagent` / `codex-runner` / `prime-runner` (never leave `Model="inherit"` or omit `--model`).
+   - On exit `3` (`NO_ELIGIBLE_PROVIDER`), halt or escalate rather than relaxing cross-provider review independence or reserve floors.
 3. For each ready slice in `PLAN.md`:
    (a) Commit/verify minimal public contract stubs so tests and implementation share exact signatures.
-   (b) In `standard`/`high-assurance` tiers, run Blind Test Designer (`legion_test_designer`) in cold context (stubs + `SPEC.md` only) and lock resulting `test_paths`.
-   (c) Dispatch implementation worker(s) (parallelize ONLY across slices with pairwise-disjoint `owned_paths` + `test_paths`).
-   (d) Run `Gate G1`, then dispatch cold-context `legion_code_reviewer` (cross-family preferred).
-   (e) Allow <=2 worker fix retries; on Strike 2 escalate to `legion_architect` for a root-cause design pivot; on Strike 3 mark slice `blocked` and continue independent slices.
-   (f) Extract only approved `owned_paths` via `patch.sh`, reject any diff touching locked `test_paths`, apply serially, rerun `Gate G1` + regressions, write `handoffs/NN-<slug>.md` (<1,500 tokens), append `results/usage.jsonl` (`null` for unavailable metrics, never guess), and atomically update `STATE.json`.
+   (b) In `standard`/`high-assurance` tiers, route & run Blind Test Designer (`legion_test_designer`) in cold context (stubs + `SPEC.md` only) and lock resulting `test_paths`.
+   (c) Route & dispatch implementation worker(s) (parallelize ONLY across slices with pairwise-disjoint `owned_paths` + `test_paths`).
+   (d) Run `Gate G1`, then route & dispatch cold-context `legion_code_reviewer` (cross-family enforced by `legion route`).
+   (e) Allow <=2 worker fix retries; on Strike 2 escalate to `legion_architect` for a root-cause design pivot; on Strike 3 mark slice `blocked` in `STATE.json` and continue independent slices.
+   (f) Extract only approved `owned_paths` via `patch.sh`, reject any diff touching locked `test_paths`, apply serially, rerun `Gate G1` + regressions, call `legion record --event attempt` (with `--lease-id`) and `legion record --event task`, write `handoffs/NN-<slug>.md` (<1,500 tokens), and atomically update `STATE.json`.
 4. Advance automatically across slices without asking for routine confirmation. Stop ONLY for completed release readiness or genuinely consequential `[OPEN]` decisions (irreversible API/schema breaks, legal/licensing gates, security trade-offs, or `git push`/deploy).
 ```
 

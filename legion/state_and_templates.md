@@ -84,12 +84,24 @@ Keep `STATE.json` atomically updated at the end of every slice:
 }
 ```
 
-## 4. Resource Ledger Schema (`results/usage.jsonl`)
+## 4. Authoritative Telemetry & Reporting (`legion record` / `legion report`)
 
-Append one JSON line per completed task or delegated worker. Never double-count `cached_input_tokens` or `reasoning_tokens` when `total_tokens` already sums `input_tokens + output_tokens`, and never fabricate numbers when a harness omits usage metadata (`null` + `"measurement_status": "unavailable"`):
+Delegate all usage logging and analytics to `goetics/legion` (zero-lock append-only JSONL under `$XDG_STATE_HOME/legion/telemetry/{tasks,attempts,quota_snapshots}.jsonl`; DuckDB analytics via `legion report`). Keep `STATE.json` authoritative for repo-local slice progression and never maintain a hand-edited usage ledger:
 
-```json
-{"slice":"01-transport-stub","role":"legion_prime_worker","worker_id":"prime-01","timestamp_utc":"2026-12-22T20:15:00Z","model":"intellect-4","provider":"prime-agent","effort":"medium","measurement_status":"measured","input_tokens":18400,"cached_input_tokens":12100,"output_tokens":2300,"reasoning_tokens":950,"total_tokens":20700,"duration_sec":41.2,"cost_usd":0.0,"accepted":true,"status":"completed"}
+```bash
+# Record each worker attempt (transitions --lease-id to pending_poll_release)
+legion record --event attempt --campaign-id <cid> --task-id <tid> --attempt-id <aid> \
+  --provider <google|openai|prime|local> --model <slug> --kind <kind> \
+  --outcome <ACCEPTED|STALL_RETRY|TEST_FAILURE|REVIEW_REJECTION|ERROR|CANCELLED> \
+  [--lease-id <id>] [--slice <slug>] [--role <role>] [--effort <effort>] \
+  [--input-tokens <n>] [--output-tokens <n>] [--duration-sec <f>] [--cost-usd <f>] --json
+
+# Record terminal task status (final-provider/model nullable on BLOCKED/FAILED)
+legion record --event task --campaign-id <cid> --task-id <tid> --kind <kind> \
+  --status <COMPLETED|FAILED|BLOCKED|CANCELLED> [--final-provider <p>] [--final-model <slug>] --json
+
+# Query first-pass acceptance, correction cycles vs. stall retries, and weekly reserve burn
+legion report --since 14d [--provider google|openai|all] [--campaign-id <cid>] --json
 ```
 
 ## 5. Slice Handoff Template (`handoffs/NN-<slug>.md`, `<= 1,500` Tokens)
@@ -115,11 +127,11 @@ Keep target repositories portable across languages without custom orchestration 
 
 - **Detached Worktree Runner (`prime-runner`):** Use `run.sh '<Gate G1>'` (`--autonomous --autonomous-max-turns 15 --autonomous-gate`, `RLM_MAX_DEPTH=0`) for `$0` `nonsensitive` tasks and `patch.sh "$JOB" <owned_paths...>` for path-locked patch extraction before `git apply --check`.
 - **Native Harness Fan-Out (`in_house`):** Use Antigravity `invoke_subagent` / `run_workflow` (`workspace="branch"` or `"share"`, `with_budget`) or Codex isolated worktree sub-sessions when `sensitivity != "nonsensitive"` or `prime-agent` is offline.
-- **Deterministic `jq` Checkpoint & Cost Rollups (Zero LLM Tokens):**
+- **Deterministic `jq` Checkpoint & `legion report` Rollups (Zero LLM Tokens):**
   ```bash
-  # Enforce sensitivity invariant, disjoint slice sets & retry ceiling
+  # Enforce sensitivity invariant and disjoint slice sets in STATE.json
   jq -e '(.prime_allowed == (.sensitivity == "nonsensitive")) and ((.completed_slices - (.completed_slices - .pending_slices)) | length == 0)' STATE.json
 
-  # Summarize measured tokens, USD spend & cost per accepted slice from usage.jsonl
-  jq -s '{records:length, accepted:[.[]|select(.accepted)]|length, measured_tokens:[.[]|.total_tokens//0]|add, cost_usd:[.[]|.cost_usd//0]|add}' results/usage.jsonl
+  # Summarize first-pass acceptance, correction cycles, and weekly quota burn via DuckDB
+  legion report --since 14d --json
   ```

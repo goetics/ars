@@ -1,19 +1,22 @@
-# Legion: Model Routing, Quality Gates, Testing & Git Integration
+# Legion: Quota Routing (`legion` CLI), Quality Gates, Testing & Git Integration
 
-Read alongside [models/roles.toml](../models/roles.toml) whenever allocating models, checking sensitivity/egress boundaries, configuring test suites, or integrating detached Git worktrees.
+Delegate all provider quota polling, hard-constraint filtering, pace-ratio scoring, and in-flight lease tracking to the standalone `goetics/legion` CLI (`legion quota`, `legion route`, `legion lease`). Read alongside [models/roles.toml](../models/roles.toml).
 
-## 1. Two-Axis Routing: Sensitivity Gate First, Capability Second
+## 1. Deterministic Routing via `legion` CLI (Sensitivity Gate First)
 
-Every Legion campaign locks `sensitivity` in `STATE.json` before Turn 1. Egress policy overrides cost optimization:
+Every Legion campaign locks `sensitivity` (`nonsensitive | in_house | local_only`) and `assurance_tier` in `STATE.json` before Turn 1. Never hand-pick cloud providers or estimate quota in prose:
 
-1. **`nonsensitive` (OSS, greenfield clean-room specs, synthetic fixtures, public docs — zero secrets or proprietary inputs):**
-   - Route **all** bounded, deterministically gated implementation, mechanical refactoring, simulator/fixture building, and test scaffolding to **`PRIME / INTELLECT-4`** (`roles.legion_prime_worker`, `$0.00` via `prime-runner` CLI in a detached worktree) first.
-   - Keep `Orchestrator`, `Principal Architect`, `Blind Test Designer` (contract intent), and `Code / Adversarial Reviewers` on frontier in-house models (`Gemini` or `Codex`) so free `INTELLECT-4` never arbitrates ambiguous requirements or reviews its own diffs.
-2. **`in_house` (private repositories, commercial IP, proprietary/NDA references, internal business logic):**
-   - **Hard-block `PRIME / INTELLECT-4`** (`prime_allowed = false` in `STATE.json`; verified before every worker dispatch).
-   - Route strictly across subscribed zero-training in-house stacks: **Gemini** (`Carbon`, `Neon`, `Helium`, `Hydrogen`) and/or **Codex / OpenAI** (`GPT-6.3-Astra`, `GPT-6.2-Sol`, `GPT-6.1-Terra`, `GPT-6-Luna`).
-3. **`local_only` (air-gapped, regulated PII, barred customer artifacts):**
-   - Hard-block all cloud providers; bind every role to `roles.local_bounded` (`qwen4-35b-a3b` / `granite-4.2-8b`).
+1. **Inspect live/cached quota:** `legion quota --sensitivity <tier> --json` (skips cloud polls when `local_only`; enforces 3-failure circuit breaker and stale fallback).
+2. **Route & acquire in-flight lease before every worker dispatch:**
+   ```bash
+   legion route --campaign-id <cid> --task-id <tid> --attempt-id <aid> \
+     --kind <IMPLEMENTATION|ADVERSARIAL_REVIEW|CODE_REVIEW|TEST_DESIGN|ARCHITECTURE> \
+     --sensitivity <nonsensitive|in_house|local_only> --assurance-tier <tier> \
+     [--author-provider <google|openai|prime|local>] [--est-tokens <int>] [--exclude-prime] --json
+   ```
+   - `legion route` enforces: `local_only` -> `roles.local_bounded` (no cloud poll), `nonsensitive` `IMPLEMENTATION` -> `PRIME / intellect-4` first (unless `--exclude-prime`), cross-provider exclusion for `ADVERSARIAL_REVIEW` and `high-assurance` `CODE_REVIEW`, 15% weekly implementation reserve floor (`1500` bps), 350k-token OpenAI context guard, 88% Google 5h cliff (`8800` bps), pace-ratio $P_{wk}$ scoring, and atomic SQLite lease admission.
+   - Exit `0`: dispatch the returned `(provider, model, harness_alias, effort)` and retain `lease_id`. Exit `3`: hard-constraint exclusion or review deadlock — **never** relax cross-provider independence; wait or escalate. Exit `4`: quota unavailable.
+   - For long-running workers (`>1800s`), extend with `legion lease renew --lease-id <id>`; on abort, release immediately with `legion lease cancel --lease-id <id> --reason <str>`.
 
 ## 2. Model Evaluation & 8-Role Allocation Matrix
 
