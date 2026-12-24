@@ -50,10 +50,11 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Audit extraction pipelines, eval splits, `0 == 0` vacuous tests, silent fallbacks, or judge self-preference | [audits/extraction_and_eval_honesty.md](audits/extraction_and_eval_honesty.md) |
 | Audit egress boundaries, line-preserving secret scrubbing, read-only sandboxes, or `.gitignore` traps | [audits/bounded_security_and_egress.md](audits/bounded_security_and_egress.md) |
 
-## 6. Project Assets & Visual Identity
+## 6. Repo Initialization & Visual Assets
 
 | Current Agent Task | Read Only |
 |---|---|
+| Initialize a new repo across `goetics`, `lowmagic`, or `nathancurry` | [skills/init/SKILL.md](skills/init/SKILL.md) |
 | Produce or audit repo visual assets (`assets/` bundle) from any org `BRAND.md` | [skills/assets/SKILL.md](skills/assets/SKILL.md) |
 
 ## 7. Autonomous Multi-Agent Development (`legion`)
@@ -62,7 +63,7 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 |---|---|
 | Run or design a `legion` campaign, pick assurance tier, or check DoD/mitigations | [legion/workflow.md](legion/workflow.md) |
 | Route models (`PRIME`/`intellect-4` vs. in-house Gemini/Codex), tests, gates, or worktrees | [legion/routing_and_gates.md](legion/routing_and_gates.md) |
-| Bootstrap `AGENTS.md`, `SPEC.md`, `PLAN.md`, `STATE.json`, `usage.jsonl`, or `handoffs/` | [legion/state_and_templates.md](legion/state_and_templates.md) |
+| Scaffold Legion campaign state (`SPEC.md`, `PLAN.md`, `STATE.json`, `usage.jsonl`, `handoffs/`) | [legion/state_and_templates.md](legion/state_and_templates.md) |
 | Load trunk Orchestrator, Architect, ADR escalation, Resume, or Release prompts | [legion/prompts_orchestrator.md](legion/prompts_orchestrator.md) |
 | Load isolated Worktree Worker, Blind Test, Cold/Adversarial Review, or Patch prompts | [legion/prompts_workers.md](legion/prompts_workers.md) |
 
