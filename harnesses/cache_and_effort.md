@@ -25,9 +25,9 @@ Thinking tokens bill at **output token rates** (`5x` input rate on Gemini 4 and 
 - **`medium`:** Multi-file implementation (`coding_executor`), verbatim extraction (`claude-opus-5-5` v5.3), neighborhood synthesis (`inkling-2-small`), and diagnostic orientation turns.
 - **`high` / `xhigh`:** Read-only multi-module architecture planning (`coding_planner`) and cold-context bug/causality hunting (`adversarial_auditor`).
 
-## 4. Static Repo Standards (`.github`) vs. Runtime AI Patterns (`goetics`)
+## 4. Static Repo Standards (`.github`) vs. Runtime AI Patterns (`ars`)
 
 Never bloat agent context by duplicating static linter rules inside runtime AI skills:
 
 1. **Static Code & Repo Hygiene (`lowmagic/.github/code-standards`):** Target repositories sync unchanged copies of org standards (`docs/org-standards.md`, `docs/org-standards-python.md`, etc. via `.org-standards` and `make sync-standards`) plus repo-local overrides in `docs/standards.md`. Agents read the target repo's `AGENTS.md` and run `make check` (`uv lock --check`, `ruff check`, `ruff format --check`, `mypy --strict`, `pytest -rs`).
-2. **Runtime AI & Harness Patterns (`goetics`):** Agents load root [SKILL.md](../SKILL.md) (`~60` lines) via global symlink and open **only** [models/roles.toml](../models/roles.toml) or the 1–2 blueprint/pattern/audit specs needed for the active AI task.
+2. **Runtime AI & Harness Patterns (`ars`):** Agents load root [SKILL.md](../SKILL.md) (`~60` lines) via global symlink and open **only** [models/roles.toml](../models/roles.toml) or the 1–2 blueprint/pattern/audit specs needed for the active AI task.

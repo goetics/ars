@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from goetics.catalog import load_banlist_config, load_roles_config
-from goetics.cli import main
-from goetics.scanner import (
+from ars.catalog import load_banlist_config, load_roles_config
+from ars.cli import main
+from ars.scanner import (
     FileScope,
     _strip_inline_comment,
     render_drift_report_markdown,

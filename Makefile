@@ -8,10 +8,10 @@ check:
 	uv run --no-sync ruff format --check
 	uv run --no-sync mypy --strict src
 	uv run --no-sync pytest -rs
-	uv run --no-sync goetics validate
+	uv run --no-sync ars validate
 
 sync-models:
-	uv run goetics sync-models
+	uv run ars sync-models
 
 validate:
-	uv run goetics validate
+	uv run ars validate

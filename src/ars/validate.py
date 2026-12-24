@@ -7,7 +7,7 @@ import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 
-from goetics.catalog import (
+from ars.catalog import (
     BanlistConfig,
     RolesConfig,
     load_banlist_config,
@@ -448,7 +448,7 @@ def validate_repository(repo_root: Path, *, require_snapshot: bool = True) -> Va
         except (ValueError, TypeError) as err:
             errors.append(f"models/provider_snapshot.json invalid: {err}")
     elif require_snapshot:
-        errors.append("missing models/provider_snapshot.json (run `uv run goetics sync-models`)")
+        errors.append("missing models/provider_snapshot.json (run `uv run ars sync-models`)")
 
     skill_links_checked, skill_errors = _check_skill_routing(repo_root)
     errors.extend(skill_errors)

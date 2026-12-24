@@ -1,5 +1,5 @@
 [project]
-name = "goetics"
+name = "ars"
 version = "0.0.0"
 description = "Progressive-disclosure knowledge base, routing layer, and validator for AI agent engineering"
 readme = "README.md"
@@ -7,7 +7,7 @@ requires-python = ">=3.12"
 dependencies = []
 
 [project.scripts]
-goetics = "goetics.cli:main"
+ars = "ars.cli:main"
 
 [dependency-groups]
 dev = [

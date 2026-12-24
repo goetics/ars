@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from goetics.catalog import (
+from ars.catalog import (
     load_banlist_config,
     load_provider_snapshot,
     load_roles_config,
@@ -15,7 +15,7 @@ from goetics.catalog import (
     sync_models,
     verify_roles_against_snapshot,
 )
-from goetics.cli import main
+from ars.cli import main
 
 
 class FakeCatalogFetcher:

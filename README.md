@@ -1,25 +1,25 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/goetics-lockup-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/goetics-lockup-light.svg">
-    <img alt="goetics" src="docs/assets/goetics-lockup-light.svg" width="240">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ars-lockup-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/ars-lockup-light.svg">
+    <img alt="ars" src="docs/assets/ars-lockup-light.svg" width="240">
   </picture>
 </p>
 
 Executable, progressive-disclosure knowledge base, live model-routing layer, and cold-context audit suite for AI agent engineering.
 
-`goetics` distills battle-tested runtime patterns from production diagnostic harnesses (`compa`, `compa-engine`, `compa-experts`), multi-stage utterance-to-graph pipelines and evaluation suites (`hearsay`, `ideamachine`, `im-evals`, `corral`), and causal quantitative research engines (`beanmachine`, `beanmachine-reports`, `magicbeans`) into low-token, domain-agnostic specifications.
+`ars` distills battle-tested runtime patterns from production diagnostic harnesses (`compa`, `compa-engine`, `compa-experts`), multi-stage utterance-to-graph pipelines and evaluation suites (`hearsay`, `ideamachine`, `im-evals`, `corral`), and causal quantitative research engines (`beanmachine`, `beanmachine-reports`, `magicbeans`) into low-token, domain-agnostic specifications.
 
 ## Admission gate
 
 Every file in this repository must pass one admission rule: **it is directly consumed by a coding agent, runtime harness, or automated audit.**
 
-- **Belongs in `goetics` (runtime AI engineering & reusable agent specs):** live functional model slots (`models/roles.toml`) and fossil banlists (`models/banlist.toml`), context-window topologies, knowledge-pack schemas, structured-output and OpenRouter sub-provider guards, calibrated atomic/anchor evaluation mechanics, KV-cache preservation rules, drop-in cold-context adversarial audit prompts, org-agnostic asset production skills (`skills/assets/`), and the `legion` autonomous multi-agent development workflow (`legion/`).
-- **Stays in `.github` (static language and repo standards):** Python/Go/SQL/container coding conventions (`uv`, `ruff`, `mypy --strict`, `pytest`, raw parameterized SQL, empty `__init__.py`, Protocol fakes over `unittest.mock`, `.org-standards` sync). Target repositories inherit static standards from `https://github.com/lowmagic/.github/tree/main/code-standards` (`docs/org-standards*.md`); `goetics` layers runtime AI mechanics on top without duplicating linter configs across repos.
+- **Belongs in `ars` (runtime AI engineering & reusable agent specs):** live functional model slots (`models/roles.toml`) and fossil banlists (`models/banlist.toml`), context-window topologies, knowledge-pack schemas, structured-output and OpenRouter sub-provider guards, calibrated atomic/anchor evaluation mechanics, KV-cache preservation rules, drop-in cold-context adversarial audit prompts, org-agnostic asset production skills (`skills/assets/`), and the `legion` autonomous multi-agent development workflow (`legion/`).
+- **Stays in `.github` (static language and repo standards):** Python/Go/SQL/container coding conventions (`uv`, `ruff`, `mypy --strict`, `pytest`, raw parameterized SQL, empty `__init__.py`, Protocol fakes over `unittest.mock`, `.org-standards` sync). Target repositories inherit static standards from `https://github.com/lowmagic/.github/tree/main/code-standards` (`docs/org-standards*.md`); `ars` layers runtime AI mechanics on top without duplicating linter configs across repos.
 
 ## Progressive-disclosure design
 
-Root [SKILL.md](SKILL.md) stays under 80 lines (~60 lines) and acts strictly as a task router. Any agent harness loads near-zero baseline tokens and opens only the 1–2 specifications matching its current task (`<= 150` lines per spec, mechanically enforced by `goetics validate`).
+Root [SKILL.md](SKILL.md) stays under 80 lines (~60 lines) and acts strictly as a task router. Any agent harness loads near-zero baseline tokens and opens only the 1–2 specifications matching its current task (`<= 150` lines per spec, mechanically enforced by `ars validate`).
 
 ```text
 SKILL.md                 # Thin task router (<= 80 lines)
@@ -31,7 +31,7 @@ audits/                  # 3 drop-in cold-context adversarial audit protocols (<
 skills/                  # Org-agnostic agent skills (e.g., skills/assets/SKILL.md, <= 150 lines each)
 legion/                  # Multi-agent autonomous development workflow, gates & prompts (<= 150 lines each)
 reports/                 # Cross-repo model drift inventory (repo_model_drift.md)
-src/goetics/             # Stdlib-only sync, validation & drift-scanning CLI
+src/ars/                 # Stdlib-only sync, validation & drift-scanning CLI
 ```
 
 ## Global symlink setup across coding harnesses
@@ -43,19 +43,19 @@ REPO_DIR="$(pwd)"
 
 # Antigravity (agy CLI & IDE) + cross-agent ~/.agents directory
 mkdir -p ~/.agents/skills
-ln -sfn "$REPO_DIR" ~/.agents/skills/goetics
+ln -sfn "$REPO_DIR" ~/.agents/skills/ars
 
 # Claude Code
 mkdir -p ~/.claude/skills
-ln -sfn "$REPO_DIR" ~/.claude/skills/goetics
+ln -sfn "$REPO_DIR" ~/.claude/skills/ars
 
 # Codex CLI
 mkdir -p ~/.codex/skills
-ln -sfn "$REPO_DIR" ~/.codex/skills/goetics
+ln -sfn "$REPO_DIR" ~/.codex/skills/ars
 
 # omp / custom harness skill path
 mkdir -p ~/.config/omp/skills
-ln -sfn "$REPO_DIR" ~/.config/omp/skills/goetics
+ln -sfn "$REPO_DIR" ~/.config/omp/skills/ars
 ```
 
 ## CLI & verification
@@ -64,13 +64,13 @@ All runtime tooling uses the Python `>=3.12` standard library (`tomllib`, `urlli
 
 ```bash
 # 1. Sync models/provider_snapshot.json from OpenRouter /api/v1/models and verify roles.toml
-uv run goetics sync-models
+uv run ars sync-models
 
 # 2. Validate TOML schemas, SKILL.md links, Markdown line budgets, and zero-leak redaction guards
-uv run goetics validate
+uv run ars validate
 
 # 3. Scan one or more external repositories for banned/unpinned slugs & missing require_parameters
-uv run goetics scan-repo ../../lowmagic/ideamachine ../../lowmagic/beanmachine ../magicbeans --write-report reports/repo_model_drift.md
+uv run ars scan-repo ../../lowmagic/ideamachine ../../lowmagic/beanmachine ../magicbeans --write-report reports/repo_model_drift.md
 
 # 4. Run full offline CI gate (uv lock, ruff check, ruff format --check, mypy --strict, pytest, validate)
 make check

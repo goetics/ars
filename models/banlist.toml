@@ -1,5 +1,5 @@
 # Banned fossil and unpinned LLM slugs that coding agents and runtime configs must NEVER emit.
-# Enforced across external repositories via `uv run goetics scan-repo <path>`.
+# Enforced across external repositories via `uv run ars scan-repo <path>`.
 
 schema_version = 1
 updated_utc = "2026-12-16"

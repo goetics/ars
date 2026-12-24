@@ -192,7 +192,7 @@ class HttpCatalogFetcher:
     def fetch_models_payload(self) -> dict[str, Any]:
         req = urllib.request.Request(  # noqa: S310 - scheme validated as https in __init__
             self._url,
-            headers={"Accept": "application/json", "User-Agent": "goetics-sync/0.0.0"},
+            headers={"Accept": "application/json", "User-Agent": "ars-sync/0.0.0"},
         )
         with urllib.request.urlopen(req, timeout=self._timeout_sec) as resp:  # noqa: S310
             payload: Any = json.load(resp)

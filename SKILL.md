@@ -1,5 +1,5 @@
 ---
-name: goetics
+name: ars
 description: >-
   Progressive-disclosure routing table, architectural blueprints, extraction/eval patterns,
   harness cache mechanics, cold-context adversarial audits, project logo specs, and the Legion
@@ -7,7 +7,7 @@ description: >-
   writing evals/judges, running cold audits, designing logos, or orchestrating Legion builds.
 ---
 
-# Goetics Task Router
+# Ars Task Router
 
 Read **only** the 1–2 files matching your active task. Do not bulk-load this repository into prompt context.
 

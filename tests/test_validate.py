@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from goetics import validate as validate_mod
-from goetics.validate import (
+from ars import validate as validate_mod
+from ars.validate import (
     SPEC_DIRECTORIES,
     _scan_file_for_leaks,
     validate_repository,

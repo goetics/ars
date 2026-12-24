@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from goetics.catalog import (
+from ars.catalog import (
     CatalogFetcher,
     FileCatalogFetcher,
     HttpCatalogFetcher,
@@ -13,8 +13,8 @@ from goetics.catalog import (
     load_roles_config,
     sync_models,
 )
-from goetics.scanner import RepoScanResult, render_drift_report_markdown, scan_repository
-from goetics.validate import validate_repository
+from ars.scanner import RepoScanResult, render_drift_report_markdown, scan_repository
+from ars.validate import validate_repository
 
 
 def _resolve_repo_root(explicit_root: str | None) -> Path:
@@ -126,13 +126,13 @@ def _cmd_scan_repo(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="goetics",
-        description="Validation, OpenRouter model sync, and drift scanner for goetics.",
+        prog="ars",
+        description="Validation, OpenRouter model sync, and drift scanner for ars.",
     )
     parser.add_argument(
         "--repo-root",
         default=None,
-        help="Explicit path to the goetics repository root.",
+        help="Explicit path to the ars repository root.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
