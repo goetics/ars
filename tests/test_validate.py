@@ -41,8 +41,10 @@ def test_validator_catches_broken_links_orphan_specs_and_line_budget_bloat(tmp_p
     repo_root = Path(__file__).resolve().parents[1]
     _copy_minimal_repo(repo_root, tmp_path)
 
-    # 1. Add an orphan spec not linked from SKILL.md and bloat SKILL.md past 80 lines.
+    # 1. Add orphan specs (flat and nested under skills/) not linked from SKILL.md and bloat SKILL.md past 80 lines.
     (tmp_path / "patterns" / "unrouted_extra.md").write_text("# Orphan\n", encoding="utf-8")
+    (tmp_path / "skills" / "unrouted").mkdir(parents=True)
+    (tmp_path / "skills" / "unrouted" / "SKILL.md").write_text("# Nested Orphan\n", encoding="utf-8")
     bloated_skill = (tmp_path / "SKILL.md").read_text(encoding="utf-8") + (
         "\n[missing](patterns/does_not_exist.md)\n" + "\n" * 40
     )
@@ -56,6 +58,7 @@ def test_validator_catches_broken_links_orphan_specs_and_line_budget_bloat(tmp_p
     assert not report.ok
     assert any("does_not_exist.md" in err for err in report.errors)
     assert any("orphan specification 'patterns/unrouted_extra.md'" in err for err in report.errors)
+    assert any("orphan specification 'skills/unrouted/SKILL.md'" in err for err in report.errors)
     assert any("SKILL.md" in err and "exceeds budget" in err for err in report.errors)
     assert any("deterministic_plus_llm.md" in err and "exceeds budget" in err for err in report.errors)
 
@@ -119,13 +122,14 @@ def test_validator_exact_line_budget_boundaries_and_skill_routing_guards(tmp_pat
     rep_151 = validate_repository(tmp_path, require_snapshot=False)
     assert any("structured_extraction.md" in err and "exceeds budget of 150" in err for err in rep_151.errors)
 
-    # SKILL.md rejects ../ escapes, directories, broken reference links, and missing #anchors.
+    # SKILL.md rejects ../ escapes, directories, broken reference links, titled broken links, and missing #anchors.
     spec_path.write_text("\n".join(base_spec) + "\n", encoding="utf-8")
     skill_path.write_text(
         "\n".join(base_skill)
         + "\n[escape](../outside.md)\n"
         + "[dir](blueprints)\n"
         + "[bad-anchor](patterns/structured_extraction.md#no-such-heading)\n"
+        + '[titled-bad](patterns/no_such_titled.md "title")\n'
         + "[ref]: patterns/missing_ref.md\n",
         encoding="utf-8",
     )
@@ -133,7 +137,17 @@ def test_validator_exact_line_budget_boundaries_and_skill_routing_guards(tmp_pat
     assert any("escapes repository root" in err for err in rep_links.errors)
     assert any("'blueprints'" in err and "non-file" in err for err in rep_links.errors)
     assert any("no-such-heading" in err for err in rep_links.errors)
+    assert any("no_such_titled.md" in err for err in rep_links.errors)
     assert any("missing_ref.md" in err for err in rep_links.errors)
+
+    # Nested skills/ specs enforce 150-line budgets (even under skipped dir names like 'build') and child links.
+    skill_path.write_text("\n".join(base_skill) + "\n[build](skills/build/SKILL.md)\n", encoding="utf-8")
+    build_skill = tmp_path / "skills" / "build" / "SKILL.md"
+    build_skill.parent.mkdir(parents=True)
+    build_skill.write_text("# Build\n[broken](missing_helper.md)\n" + ("line\n" * 150), encoding="utf-8")
+    rep_nested = validate_repository(tmp_path, require_snapshot=False)
+    assert any("skills/build/SKILL.md" in err and "exceeds budget of 150" in err for err in rep_nested.errors)
+    assert any("skills/build/SKILL.md" in err and "missing_helper.md" in err for err in rep_nested.errors)
 
 
 def test_validator_catches_url_credential_ipv6_private_ip_and_token_bypasses(

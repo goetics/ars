@@ -20,7 +20,7 @@ SKILL_MAX_LINES = 80
 SPEC_MAX_LINES = 150
 REPORT_MAX_LINES = 260
 
-SPEC_DIRECTORIES: tuple[str, ...] = ("blueprints", "patterns", "harnesses", "audits", "logos", "legion")
+SPEC_DIRECTORIES: tuple[str, ...] = ("blueprints", "patterns", "harnesses", "audits", "skills", "legion")
 
 ALLOWED_URL_HOSTS: frozenset[str] = frozenset(
     {
@@ -52,20 +52,27 @@ FORBIDDEN_TOKEN_SHA256: frozenset[str] = frozenset(
     }
 )
 
-SKIP_SCAN_DIRS: frozenset[str] = frozenset(
+ANYWHERE_SKIP_DIRS: frozenset[str] = frozenset(
     {
         ".git",
-        ".venv",
-        "venv",
-        "node_modules",
         "__pycache__",
         ".mypy_cache",
         ".pytest_cache",
         ".ruff_cache",
+    }
+)
+
+ROOT_SKIP_DIRS: frozenset[str] = frozenset(
+    {
+        ".venv",
+        "venv",
+        "node_modules",
         "dist",
         "build",
     }
 )
+
+SKIP_SCAN_DIRS: frozenset[str] = ANYWHERE_SKIP_DIRS | ROOT_SKIP_DIRS
 
 SKIP_SCAN_SUFFIXES: frozenset[str] = frozenset(
     {
@@ -148,12 +155,20 @@ CONFUSABLE_TRANS = str.maketrans(
 )
 TOKEN_RUN_RE = re.compile(r"[a-z0-9][a-z0-9_-]{2,}")
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]{2,}")
-MD_LINK_RE = re.compile(r"\[[^\]]+\]\(<?([^)#>\s]+)(?:#([^)>\s]+))?>?\)")
+MD_LINK_RE = re.compile(r"\[[^\]]+\]\(<?([^)#>\s]+)(?:#([^)>\s]+))?>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\)")
 MD_REF_LINK_RE = re.compile(r"^\s*\[[^\]]+\]:\s*<?([^#\s>]+)(?:#([^\s>]+))?>?", re.MULTILINE)
 MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 BACKTICK_PATH_RE = re.compile(
-    r"`((?:models|blueprints|patterns|harnesses|audits|logos|legion|reports)/[A-Za-z0-9._/-]+\.(?:md|toml|json))`"
+    r"`((?:models|blueprints|patterns|harnesses|audits|skills|logos|legion|reports)/[A-Za-z0-9._/-]+\.(?:md|toml|json))`"
 )
+
+
+def _is_skipped_rel_path(rel_parts: tuple[str, ...]) -> bool:
+    if not rel_parts:
+        return False
+    if rel_parts[0] in ROOT_SKIP_DIRS:
+        return True
+    return any(part in ANYWHERE_SKIP_DIRS or part.endswith(".egg-info") for part in rel_parts)
 
 
 @dataclass(frozen=True)
@@ -259,15 +274,40 @@ def _check_skill_routing(repo_root: Path) -> tuple[int, list[str]]:
         resolved_rel.add(rel.as_posix())
 
     required_targets: list[str] = ["models/roles.toml", "models/banlist.toml"]
+    nested_skill_docs: list[Path] = []
     for directory in SPEC_DIRECTORIES:
         dir_path = repo_root / directory
         if not dir_path.is_dir():
             errors.append(f"missing required specification directory {directory!r}")
             continue
-        md_files = sorted(dir_path.glob("*.md"))
+        raw_md_files = (
+            sorted(dir_path.rglob("*.md")) if directory == "skills" else sorted(dir_path.glob("*.md"))
+        )
+        md_files = [md for md in raw_md_files if not _is_skipped_rel_path(md.relative_to(repo_root).parts)]
         if not md_files:
             errors.append(f"specification directory {directory!r} contains no Markdown specs")
         required_targets.extend(md.relative_to(repo_root).as_posix() for md in md_files)
+        if directory == "skills":
+            nested_skill_docs.extend(md_files)
+
+    for skill_doc in nested_skill_docs:
+        doc_rel = skill_doc.relative_to(repo_root).as_posix()
+        doc_text = skill_doc.read_text(encoding="utf-8")
+        for ref, anchor in _extract_skill_links(doc_text):
+            candidate = (skill_doc.parent / ref).resolve()
+            try:
+                candidate.relative_to(repo_root.resolve())
+            except ValueError:
+                errors.append(f"{doc_rel} path {ref!r} escapes repository root")
+                continue
+            if not candidate.is_file():
+                errors.append(f"{doc_rel} references non-existent or non-file path {ref!r}")
+                continue
+            if anchor is not None and candidate.suffix.lower() == ".md":
+                if candidate not in anchor_cache:
+                    anchor_cache[candidate] = _markdown_heading_anchors(candidate.read_text(encoding="utf-8"))
+                if anchor.lower() not in anchor_cache[candidate]:
+                    errors.append(f"{doc_rel} anchor #{anchor!r} not found in {ref!r}")
 
     errors.extend(
         f"orphan specification {req!r} is not routed from SKILL.md"
@@ -284,7 +324,7 @@ def _check_markdown_budgets(repo_root: Path) -> tuple[int, list[str]]:
 
     for md_path in sorted(repo_root.rglob("*.md")):
         rel_parts = md_path.relative_to(repo_root).parts
-        if any(part in SKIP_SCAN_DIRS for part in rel_parts):
+        if _is_skipped_rel_path(rel_parts):
             continue
         checked += 1
         rel = md_path.relative_to(repo_root).as_posix()
@@ -359,7 +399,7 @@ def _iter_repo_text_files(repo_root: Path) -> list[Path]:
         if not candidate.is_file():
             continue
         rel = candidate.relative_to(repo_root)
-        if any(part in SKIP_SCAN_DIRS or part.endswith(".egg-info") for part in rel.parts):
+        if _is_skipped_rel_path(rel.parts):
             continue
         if rel.parts[0] in {"data", "artifacts"}:
             continue
