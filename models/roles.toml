@@ -251,10 +251,10 @@ schemas; sub-3B models fail structured JSON extraction (<=59% accuracy).
 [roles.legion_orchestrator]
 primary = "google/gemini-4-neon"
 fallback = "openai/gpt-6.2-sol"
-harness_alias = "Gemini Neon (High)"
+harness_alias = "Gemini Neon (Medium)"
 fallback_harness_alias = "gpt-6.2-sol"
 surface = "harness_and_openrouter"
-effort = "high"
+effort = "medium"
 require_parameters = true
 forbid_temperature = true
 cold_context_required = false
@@ -266,7 +266,9 @@ required_parameters = ["reasoning_effort", "tools"]
 notes = """
 Legion trunk orchestrator and serial integration/release lead. Holds the authoritative execution
 state (STATE.json), enforces file ownership and sensitivity gates, integrates worktree patches, and
-keeps one warm prefix KV-cache without writing bulk implementation code directly.
+keeps one warm prefix KV-cache without writing bulk implementation code directly. Default to Neon
+(Medium) for quota efficiency (bump to High only on high-assurance/complex campaigns; Helium Medium
+is acceptable on lightweight scripts).
 """
 
 [roles.legion_architect]
@@ -317,7 +319,7 @@ Hydrogen or Codex GPT-6-Luna / GPT-6.2-Sol when sensitive, offline, or sandboxed
 primary = "openai/gpt-6.2-sol"
 fallback = "google/gemini-4-hydrogen"
 smoke_test_slug = "openai/gpt-6-luna"
-harness_alias = "Gemini Helium (High)"
+harness_alias = "Gemini Helium (Medium)"
 fallback_harness_alias = "Gemini Hydrogen (Medium)"
 surface = "harness_and_openrouter"
 egress_class = "internal_network"
@@ -331,16 +333,37 @@ required_input_modalities = ["text", "image"]
 required_output_modalities = ["text"]
 required_parameters = ["reasoning_effort", "structured_outputs", "tools"]
 notes = """
-In-house implementation and secondary worker when sensitivity='in_house' blocks external PRIME
-inference or prime-agent is unavailable. Pairs GPT-6.2-Sol ($2/$10) and ultra-cheap GPT-6-Luna
-($0.10/$0.50, smoke_test_slug) on Codex with Gemini Helium / Hydrogen workhorse subagents in
-Antigravity.
+Primary in-house implementation worker when sensitivity='in_house' blocks external PRIME inference
+or prime-agent is unavailable. Always pass Model explicitly on native subagents (never inherit a
+flagship trunk); use legion_secondary_worker for boilerplate, fixtures, and routine slices.
+"""
+
+[roles.legion_secondary_worker]
+primary = "openai/gpt-6-luna"
+fallback = "google/gemini-4-hydrogen"
+harness_alias = "Gemini Hydrogen (Medium)"
+fallback_harness_alias = "Gemini Helium (Low)"
+surface = "harness_and_openrouter"
+egress_class = "internal_network"
+effort = "medium"
+require_parameters = true
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 0.10
+expected_output_cost_per_1m_usd = 0.50
+required_input_modalities = ["text", "image"]
+required_output_modalities = ["text"]
+required_parameters = ["reasoning_effort", "structured_outputs", "tools"]
+notes = """
+Stepped-down secondary in-house worker for lightweight slices, mechanical refactors, boilerplate,
+and fixture generation when PRIME is unavailable or blocked. Pairs GPT-6-Luna ($0.10/$0.50) on
+Codex with Gemini Hydrogen (Medium) on Antigravity subagents.
 """
 
 [roles.legion_test_designer]
 primary = "openai/gpt-6.2-sol"
 fallback = "google/gemini-4-hydrogen"
-harness_alias = "Gemini Helium (High)"
+harness_alias = "Gemini Helium (Medium)"
 fallback_harness_alias = "gpt-6.2-sol"
 surface = "harness_and_openrouter"
 effort = "medium"
@@ -363,10 +386,10 @@ under locked test paths that implementation workers are forbidden from modifying
 [roles.legion_code_reviewer]
 primary = "openai/gpt-6.2-sol"
 fallback = "google/gemini-4-carbon"
-harness_alias = "Gemini Carbon (High)"
+harness_alias = "Gemini Neon (Medium)"
 fallback_harness_alias = "gpt-6.2-sol"
 surface = "harness_and_openrouter"
-effort = "high"
+effort = "medium"
 require_parameters = true
 forbid_temperature = true
 cold_context_required = true
@@ -380,7 +403,8 @@ required_parameters = ["reasoning_effort", "structured_outputs", "tools"]
 notes = """
 Per-slice cold-context independent code reviewer. Challenges implementation diffs and assumptions
 against SPEC.md using a cross-family model wherever egress allows (Codex GPT-6.2-Sol reviewing
-Gemini/PRIME, or Gemini Carbon reviewing Codex/PRIME). Requires file:line evidence per finding.
+Gemini/PRIME, or cold Gemini Neon Medium on single-vendor standard slices). Escalate to Gemini
+Carbon (High) only on high-assurance slices or 2-strike reviews. Requires file:line evidence.
 """
 
 [roles.legion_adversarial_reviewer]

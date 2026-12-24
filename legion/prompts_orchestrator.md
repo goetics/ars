@@ -10,9 +10,9 @@ Read `AGENTS.md`, `STATE.json`, `SPEC.md`, and `PLAN.md` (plus `handoffs/<last_v
 
 OPERATING RULES:
 1. Stay in your orchestrator lane: own task decomposition, contract stubs, worker dispatch, serial patch integration, gate verification, and `STATE.json` checkpoints. Delegate bulk implementation (>30 lines) to isolated worktree workers so your prefix KV-cache stays clean and fixed at one model/effort tier.
-2. Enforce the sensitivity gate in `STATE.json` before every delegation:
+2. Enforce the sensitivity gate in `STATE.json` and **explicitly pass stepped-down model + effort flags** on every delegation (native `invoke_subagent` `Model=<harness_alias>` — never `inherit` for workers/tests; `codex-runner` `--model <bare-slug> --effort <effort>` — never omit `--model`, which falls back to the local Codex default):
    - `nonsensitive` + `prime_status == "ready"`: route bounded implementation, refactors, and fixtures to `PRIME / intellect-4` (`prime-runner` detached worktree with `--autonomous-gate`).
-   - `in_house` (or `PRIME` blocked): NEVER call external `prime-agent`; route strictly to in-house Gemini (`Helium`/`Hydrogen`/`Neon`) or Codex (`GPT-6.2-Sol`/`GPT-6-Luna`) workers.
+   - `in_house` (or `PRIME` blocked): NEVER call external `prime-agent`; route primary workers to `legion_inhouse_worker` (`Gemini Helium (Medium)` / `codex-runner --model gpt-6.2-sol --effort medium`), routine/boilerplate/lightweight workers to `legion_secondary_worker` (`Gemini Hydrogen (Medium)` / `codex-runner --model gpt-6-luna --effort medium`), blind tests to `legion_test_designer` (`Gemini Helium (Medium)` / `codex-runner --model gpt-6.2-sol --effort medium`), and routine slice reviews to `legion_code_reviewer` (`codex-runner --model gpt-6.2-sol --effort medium` or cold `Gemini Neon (Medium)`). Reserve `Gemini Carbon (High)` / `codex-runner --model gpt-6.3-astra --effort high|xhigh` strictly for `legion_architect` (Phase 0 / ADRs / 2-strike escalations), `legion_adversarial_reviewer`, and `high-assurance` reviews.
    - `local_only`: route strictly to `roles.local_bounded`.
 3. For each ready slice in `PLAN.md`:
    (a) Commit/verify minimal public contract stubs so tests and implementation share exact signatures.

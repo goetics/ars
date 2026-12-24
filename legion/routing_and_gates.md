@@ -31,14 +31,18 @@ Every Legion campaign locks `sensitivity` in `STATE.json` before Turn 1. Egress 
 
 | Logical Role | `roles.toml` Slot | `nonsensitive` Hybrid Default | `in_house` (Gemini / Codex) | Fallback on Outage, Sandbox Block, or Quota Exhaustion |
 |---|---|---|---|---|
-| **1. Orchestrator** | `legion_orchestrator` | `Gemini Neon (High)` | `Neon (High)` / `GPT-6.2-Sol` | Compact via `STATE.json` + handoff -> resume on `GPT-6.2-Sol` or `Carbon (Medium)` |
+| **1. Orchestrator** | `legion_orchestrator` | `Gemini Neon (Medium)` | `Neon (Medium)` / `GPT-6.2-Sol` | Compact via `STATE.json` + handoff -> resume on `GPT-6.2-Sol` or `Helium (Medium)` (`lightweight`) |
 | **2. Principal Architect** | `legion_architect` | `Gemini Carbon (High)` | `Carbon (High)` / `GPT-6.3-Astra` | `GPT-6.3-Astra` <-> `Carbon (High)` -> `Claude Opus 5.5` (`high_fidelity_extraction`) |
-| **3. Primary Implementer** | `legion_prime_worker` / `inhouse` | `PRIME (intellect-4)` | `Helium (High)` / `GPT-6.2-Sol` | `PRIME` blocked/2-strike -> `GPT-6.2-Sol` or `Neon (Medium)` in fresh worktree |
-| **4. Secondary Workers** | `legion_prime_worker` / `inhouse` | `PRIME (intellect-4)` | `Hydrogen` / `GPT-6-Luna` | `PRIME` unavailable -> `GPT-6-Luna` (`$0.10/$0.50`) or `Gemini Hydrogen (Medium)` |
-| **5. Blind Test Designer** | `legion_test_designer` | `GPT-6.2-Sol` or `Helium` | `Helium (High)` / `GPT-6.2-Sol` | Swap family from implementer (`Sol` <-> `Helium` <-> `gpt-6.1-terra`) |
-| **6. Code Reviewer** | `legion_code_reviewer` | Cross-family (`Sol` / `Carbon`) | `Carbon (High)` / `GPT-6.2-Sol` | If single-vendor subscription only: cold-context higher tier (`Carbon` reviewing `Helium`/`Neon`) |
-| **7. Adversarial Reviewer** | `legion_adversarial_reviewer` | `GPT-6.3-Astra` or `Carbon` | `Carbon (High)` / `GPT-6.3-Astra` | `Claude Opus 5.5` (`adversarial_auditor`) or cold `Carbon`/`Neon (XHigh)` |
-| **8. Integration & Release** | `legion_orchestrator` | `Gemini Neon (High)` | `Neon (High)` / `GPT-6.2-Sol` | Same-trunk orchestrator executes serial `patch.sh` + `Gate G2` |
+| **3. Primary Implementer** | `legion_prime_worker` / `inhouse` | `PRIME (intellect-4)` | `Helium (Medium)` / `GPT-6.2-Sol` | `PRIME` blocked/2-strike -> `GPT-6.2-Sol` or `Neon (Medium)` in fresh worktree |
+| **4. Secondary Workers** | `legion_prime_worker` / `secondary` | `PRIME (intellect-4)` | `Hydrogen (Medium)` / `GPT-6-Luna` | `PRIME` unavailable -> `GPT-6-Luna` (`$0.10/$0.50`) or `Gemini Hydrogen (Medium)` |
+| **5. Blind Test Designer** | `legion_test_designer` | `GPT-6.2-Sol` or `Helium (Medium)` | `Helium (Medium)` / `GPT-6.2-Sol` | Swap family from implementer (`Sol` <-> `Helium (Medium)` <-> `gpt-6.1-terra`) |
+| **6. Code Reviewer** | `legion_code_reviewer` | Cross-family (`Sol` / `Neon (Medium)`) | `Neon (Medium)` / `GPT-6.2-Sol` | Single-vendor `standard`: cold `Neon (Medium)`; escalate to `Carbon (High)` only on `high-assurance` / 2-strike |
+| **7. Adversarial Reviewer** | `legion_adversarial_reviewer` | `GPT-6.3-Astra` or `Carbon (High)` | `Carbon (High)` / `GPT-6.3-Astra` | `Claude Opus 5.5` (`adversarial_auditor`) or cold `Carbon`/`Neon (XHigh)` |
+| **8. Integration & Release** | `legion_orchestrator` | `Gemini Neon (Medium)` | `Neon (Medium)` / `GPT-6.2-Sol` | Same-trunk orchestrator executes serial `patch.sh` + `Gate G2` |
+
+- **Explicit Subagent & `codex-runner` Step-Down Rule:**
+  - **Antigravity (`invoke_subagent`):** Always pass `Model` explicitly from `roles.toml`'s `harness_alias`—never leave `Model="inherit"` on workers or test designers, and never promote routine `standard` slice reviews to `Gemini Carbon (High)`.
+  - **Codex (`codex-runner`):** Always pass `--model` (bare OpenAI slug without `openai/`, e.g. `gpt-6.2-sol`, `gpt-6-luna`, `gpt-6.3-astra`) and `--effort` explicitly—omitting `--model` falls back to the local Codex CLI default (often `gpt-6.3-astra`), burning frontier quota on routine slices.
 
 ## 3. Risk-Based Testing Strategy & Anti-Slop Rules
 
