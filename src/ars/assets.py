@@ -84,10 +84,19 @@ class BrandSpec:
     og_card_surface: str
     readme_mark_width_px: int
     optical_sizes_px: tuple[int, ...] = ()
+    mark_png_size_px: int | None = None
+    lockup_size_px: tuple[int, int] = (1200, 320)
 
     @property
     def og_surface_is_dark(self) -> bool:
         return wcag_relative_luminance(self.og_card_surface) < 0.5
+
+    @property
+    def resolved_mark_png_size_px(self) -> tuple[int, int]:
+        if self.mark_png_size_px is not None:
+            return (self.mark_png_size_px, self.mark_png_size_px)
+        _, _, vb_w, vb_h = parse_viewbox(self.master_viewbox)
+        return (int(vb_w), int(vb_h))
 
 
 def _strip_quotes(raw: str) -> str:
@@ -229,6 +238,23 @@ def parse_brand_spec(brand_md_path: Path) -> BrandSpec:
         if len(set(optical_sizes)) != len(optical_sizes):
             raise ValueError("optical_sizes_px must not contain duplicate pixel sizes")
 
+    mark_png_size_px: int | None = None
+    if "mark_png_size_px" in flat:
+        mp_raw = _strip_quotes(flat["mark_png_size_px"])
+        if not re.fullmatch(r"\d+", mp_raw) or int(mp_raw) <= 0:
+            raise ValueError("mark_png_size_px must be a positive integer")
+        mark_png_size_px = int(mp_raw)
+
+    lockup_size_px: tuple[int, int] = (1200, 320)
+    if "lockup_size_px" in flat:
+        lu_dims = _parse_positive_int_list(
+            _parse_inline_list(flat["lockup_size_px"]),
+            "lockup_size_px",
+        )
+        if len(lu_dims) != 2:
+            raise ValueError("lockup_size_px must contain exactly [W, H]")
+        lockup_size_px = (lu_dims[0], lu_dims[1])
+
     return BrandSpec(
         schema_version=1,
         org=org,
@@ -248,6 +274,8 @@ def parse_brand_spec(brand_md_path: Path) -> BrandSpec:
         og_card_surface=og_card_surface,
         readme_mark_width_px=int(readme_w_raw),
         optical_sizes_px=optical_sizes,
+        mark_png_size_px=mark_png_size_px,
+        lockup_size_px=lockup_size_px,
     )
 
 
@@ -482,21 +510,52 @@ def verify_assets_bundle(
         light_palette.add(normalize_hex(accent_light))
         dark_palette.add(normalize_hex(accent_dark))
 
+    mark_png_dims = brand.resolved_mark_png_size_px
+    lu_w, lu_h = brand.lockup_size_px
+    lockup_vb = f"0 0 {lu_w} {lu_h}"
+
+    def _check_png(png_path: Path, expected_dims: tuple[int, int], label: str) -> None:
+        if not png_path.is_file():
+            errors.append(f"missing required {label} {png_path.name}")
+            return
+        try:
+            actual_dims = read_png_dimensions(png_path)
+            if actual_dims != expected_dims:
+                errors.append(
+                    f"{png_path.name} dimensions {actual_dims} do not match expected {expected_dims}"
+                )
+        except ValueError as err:
+            errors.append(str(err))
+
     if brand.requires_light_dark_variants:
-        dark_mark = assets_dir / f"{slug}-mark-dark.svg"
-        light_mark = assets_dir / f"{slug}-mark-light.svg"
-        for path, pal in ((dark_mark, dark_palette), (light_mark, light_palette)):
-            if not path.is_file():
-                errors.append(f"missing required master mark {path.name}")
+        for variant, pal in (("dark", dark_palette), ("light", light_palette)):
+            mark_svg = assets_dir / f"{slug}-mark-{variant}.svg"
+            if not mark_svg.is_file():
+                errors.append(f"missing required master mark {mark_svg.name}")
             else:
                 errors.extend(
                     verify_svg_file(
-                        path,
+                        mark_svg,
                         expected_viewbox=brand.master_viewbox,
                         allowed_colors=frozenset(pal),
                         standalone_mark=True,
                     )
                 )
+            _check_png(assets_dir / f"{slug}-mark-{variant}.png", mark_png_dims, "mark PNG")
+
+            lockup_svg = assets_dir / f"{slug}-lockup-{variant}.svg"
+            if not lockup_svg.is_file():
+                errors.append(f"missing required lockup {lockup_svg.name}")
+            else:
+                errors.extend(
+                    verify_svg_file(
+                        lockup_svg,
+                        expected_viewbox=lockup_vb,
+                        allowed_colors=frozenset(pal),
+                        standalone_mark=True,
+                    )
+                )
+            _check_png(assets_dir / f"{slug}-lockup-{variant}.png", (lu_w, lu_h), "lockup PNG")
     else:
         single_mark = assets_dir / f"{slug}-mark.svg"
         if not single_mark.is_file():
@@ -510,6 +569,21 @@ def verify_assets_bundle(
                     standalone_mark=True,
                 )
             )
+        _check_png(assets_dir / f"{slug}-mark.png", mark_png_dims, "mark PNG")
+
+        single_lockup = assets_dir / f"{slug}-lockup.svg"
+        if not single_lockup.is_file():
+            errors.append(f"missing required lockup {single_lockup.name}")
+        else:
+            errors.extend(
+                verify_svg_file(
+                    single_lockup,
+                    expected_viewbox=lockup_vb,
+                    allowed_colors=frozenset(light_palette | dark_palette),
+                    standalone_mark=True,
+                )
+            )
+        _check_png(assets_dir / f"{slug}-lockup.png", (lu_w, lu_h), "lockup PNG")
 
     favicon_svg = assets_dir / "favicon.svg"
     if not favicon_svg.is_file():
