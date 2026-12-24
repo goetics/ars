@@ -5,6 +5,12 @@ import json
 import sys
 from pathlib import Path
 
+from ars.assets import (
+    check_spec_consistency,
+    parse_brand_spec,
+    verify_assets_bundle,
+    verify_blind_directory,
+)
 from ars.catalog import (
     CatalogFetcher,
     FileCatalogFetcher,
@@ -124,6 +130,62 @@ def _cmd_scan_repo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_verify_assets(args: argparse.Namespace) -> int:
+    errors: list[str] = []
+    brand_info: dict[str, object] | None = None
+
+    if args.brand is not None:
+        try:
+            brand = parse_brand_spec(Path(args.brand))
+            brand_info = {
+                "org": brand.org,
+                "style_id": brand.style_id,
+                "construction_mode": brand.construction_mode,
+                "color_mode": brand.color_mode,
+                "og_surface_is_dark": brand.og_surface_is_dark,
+                "optical_sizes_px": list(brand.optical_sizes_px),
+            }
+            if args.assets_dir is not None:
+                if not args.slug:
+                    errors.append("--slug is required when --assets-dir is provided")
+                else:
+                    errors.extend(
+                        verify_assets_bundle(
+                            brand,
+                            Path(args.assets_dir),
+                            slug=args.slug,
+                            accent_light=args.accent_light,
+                            accent_dark=args.accent_dark,
+                        )
+                    )
+        except ValueError as err:
+            errors.append(f"brand spec error: {err}")
+    elif args.assets_dir is not None:
+        errors.append("--brand is required when --assets-dir is provided")
+
+    if args.spec is not None:
+        spec_report = check_spec_consistency(Path(args.spec), require_observed=args.require_observed)
+        errors.extend(spec_report.errors)
+
+    if args.blind_dir is not None:
+        forbidden = tuple(args.forbid_term or ())
+        if args.slug:
+            forbidden = (*forbidden, args.slug)
+        errors.extend(verify_blind_directory(Path(args.blind_dir), forbidden_terms=forbidden))
+
+    payload = {
+        "ok": len(errors) == 0,
+        "brand": brand_info,
+        "errors": errors,
+    }
+    print(json.dumps(payload, indent=2))
+    if errors:
+        for err_msg in errors:
+            print(f"asset verification error: {err_msg}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ars",
@@ -179,6 +241,33 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit with status 1 if runtime drift or missing parameter guards are found.",
     )
+
+    p_assets = sub.add_parser(
+        "verify-assets",
+        help="Validate BRAND.md frontmatter, SVG/PNG/ICO asset bundles, spec consistency, and blind sheets.",
+    )
+    p_assets.add_argument("--brand", default=None, help="Path to BRAND.md (schema_version: 1).")
+    p_assets.add_argument("--assets-dir", default=None, help="Optional path to generated assets/ bundle.")
+    p_assets.add_argument("--slug", default=None, help="Repository asset slug (e.g. 'legion').")
+    p_assets.add_argument("--accent-light", default=None, help="Optional light-theme accent hex.")
+    p_assets.add_argument("--accent-dark", default=None, help="Optional dark-theme accent hex.")
+    p_assets.add_argument(
+        "--spec", default=None, help="Optional exploration/refinement Markdown spec to check."
+    )
+    p_assets.add_argument(
+        "--require-observed",
+        action="store_true",
+        help="Require post-render Observed Output blocks matching every candidate ID in --spec.",
+    )
+    p_assets.add_argument(
+        "--blind-dir", default=None, help="Optional Stage-1 blind review directory to audit."
+    )
+    p_assets.add_argument(
+        "--forbid-term",
+        action="append",
+        default=None,
+        help="Forbidden project/concept term that must not leak in --blind-dir filenames (repeatable).",
+    )
     return parser
 
 
@@ -191,6 +280,8 @@ def main(argv: list[str] | None = None) -> None:
         code = _cmd_validate(args)
     elif args.command == "scan-repo":
         code = _cmd_scan_repo(args)
+    elif args.command == "verify-assets":
+        code = _cmd_verify_assets(args)
     else:
         raise SystemExit(f"unknown command {args.command!r}")
     if code != 0:
