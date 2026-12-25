@@ -6,6 +6,8 @@
   </picture>
 </p>
 
+**Status:** `active`
+
 Executable, progressive-disclosure knowledge base, live model-routing layer, and cold-context audit suite for AI agent engineering.
 
 `ars` distills battle-tested runtime patterns from production diagnostic harnesses (`compa`, `compa-engine`, `compa-experts`), multi-stage utterance-to-graph pipelines and evaluation suites (`hearsay`, `ideamachine`, `im-evals`, `corral`), and causal quantitative research engines (`beanmachine`, `beanmachine-reports`, `magicbeans`) into low-token, domain-agnostic specifications.
@@ -70,7 +72,7 @@ uv run ars sync-models
 uv run ars validate
 
 # 3. Scan one or more external repositories for banned/unpinned slugs & missing require_parameters
-uv run ars scan-repo ../../lowmagic/ideamachine ../../lowmagic/beanmachine ../magicbeans --write-report reports/repo_model_drift.md
+uv run ars scan-repo ../../lowmagic/ideamachine ../beanmachine ../magicbeans --write-report reports/repo_model_drift.md
 
 # 4. Run full offline CI gate (uv lock, ruff check, ruff format --check, mypy --strict, pytest, validate)
 make check
