@@ -89,7 +89,11 @@ Keep `STATE.json` atomically updated at the end of every slice:
 Delegate all usage logging and analytics to `goetics/legion` (zero-lock append-only JSONL under `$XDG_STATE_HOME/legion/telemetry/{tasks,attempts,quota_snapshots}.jsonl`; DuckDB analytics via `legion report`). Keep `STATE.json` authoritative for repo-local slice progression and never maintain a hand-edited usage ledger:
 
 ```bash
-# Record each worker attempt (transitions --lease-id to pending_poll_release)
+# Record each worker attempt after `legion exec` (--dispatch-id auto-fills metadata & duration)
+legion record --event attempt --dispatch-id <id> \
+  --outcome <ACCEPTED|TEST_FAILURE|REVIEW_REJECTION> [--slice <slug>] [--notes <str>] --json
+
+# Or record a native subagent attempt directly (transitions --lease-id to pending_poll_release)
 legion record --event attempt --campaign-id <cid> --task-id <tid> --attempt-id <aid> \
   --provider <google|openai|prime|local> --model <slug> --kind <kind> \
   --outcome <ACCEPTED|STALL_RETRY|TEST_FAILURE|REVIEW_REJECTION|ERROR|CANCELLED> \

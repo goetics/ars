@@ -1,6 +1,6 @@
 # Legion: Quota Routing (`legion` CLI), Quality Gates, Testing & Git Integration
 
-Delegate all provider quota polling, hard-constraint filtering, pace-ratio scoring, and in-flight lease tracking to the standalone `goetics/legion` CLI (`legion quota`, `legion route`, `legion lease`). Read alongside [models/roles.toml](../models/roles.toml).
+Delegate all provider quota polling, hard-constraint filtering, pace-ratio scoring, in-flight lease tracking, and optional external-CLI execution wrapping to the standalone `goetics/legion` CLI (`legion quota`, `legion route`, `legion exec`, `legion lease`). Read alongside [models/roles.toml](../models/roles.toml).
 
 ## 1. Deterministic Routing via `legion` CLI (Sensitivity Gate First)
 
@@ -15,8 +15,13 @@ Every Legion campaign locks `sensitivity` (`nonsensitive | in_house | local_only
      [--author-provider <google|openai|prime|local>] [--est-tokens <int>] [--exclude-prime] --json
    ```
    - `legion route` enforces: `local_only` -> `roles.local_bounded` (no cloud poll), `nonsensitive` `IMPLEMENTATION` -> `PRIME / intellect-4` first (unless `--exclude-prime`), cross-provider exclusion for `ADVERSARIAL_REVIEW` and `high-assurance` `CODE_REVIEW`, 15% weekly implementation reserve floor (`1500` bps), 350k-token OpenAI context guard, 88% Google 5h cliff (`8800` bps), pace-ratio $P_{wk}$ scoring, and atomic SQLite lease admission.
-   - Exit `0`: dispatch the returned `(provider, model, harness_alias, effort)` and retain `lease_id`. Exit `3`: hard-constraint exclusion or review deadlock — **never** relax cross-provider independence; wait or escalate. Exit `4`: quota unavailable.
-   - For long-running workers (`>1800s`), extend with `legion lease renew --lease-id <id>`; on abort, release immediately with `legion lease cancel --lease-id <id> --reason <str>`.
+   - Exit `0`: dispatch the returned `(provider, model, harness_alias, effort)` and retain `dispatch_id` (always returned for non-dry-run selections, including `PRIME`/`LOCAL`) and `lease_id` (metered cloud providers only). Exit `3`: hard-constraint exclusion or review deadlock — **never** relax cross-provider independence; wait or escalate. Exit `4`: quota unavailable.
+   - For external CLI workers (`prime-agent`, `codex`, local CLIs), wrap execution via `legion exec`:
+     ```bash
+     legion exec --dispatch-id <id> [--cwd <dir>] [--timeout-sec <n>] [--log-file <path>] --json -- <worker-cmd...>
+     ```
+     `legion exec` enforces the configured per-provider binary allowlist (`[exec.allowed_binaries]`), claims the dispatch atomically (single-use), auto-renews any backing lease on a heartbeat, reaps the full process group on timeout/`SIGINT`/`SIGTERM`, and automatically records `ERROR`/`STALL_RETRY`/`CANCELLED` telemetry (exit `6` on worker failure/timeout/interrupt; exit `0` defaults to `--on-zero defer`, transitioning any lease to `pending_poll_release` and waiting for post-review `legion record --dispatch-id <id>`).
+   - For native harness subagents (not wrapped by `legion exec`), extend long-running workers (`>1800s`) with `legion lease renew --lease-id <id>`; on abort, release immediately with `legion lease cancel --lease-id <id> --reason <str>`.
 
 ## 2. Model Evaluation & 8-Role Allocation Matrix
 
