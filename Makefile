@@ -3,6 +3,7 @@
 SHELL := bash
 
 check:
+	bash -n install.sh
 	uv lock --check
 	uv run --no-sync ruff check
 	uv run --no-sync ruff format --check

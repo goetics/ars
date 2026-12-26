@@ -795,8 +795,8 @@ def sync_models(
     fetcher: CatalogFetcher | None = None,
     allow_offline: bool = False,
 ) -> SyncReport:
-    roles_cfg = load_roles_config(repo_root / "models" / "roles.toml")
-    snapshot_path = repo_root / "models" / "provider_snapshot.json"
+    roles_cfg = load_roles_config(repo_root / "skill" / "models" / "roles.toml")
+    snapshot_path = repo_root / "snapshots" / "provider_snapshot.json"
     previous_snapshot = load_provider_snapshot(snapshot_path) if snapshot_path.is_file() else None
     active_fetcher: CatalogFetcher = fetcher or HttpCatalogFetcher()
 

@@ -11,22 +11,26 @@ from ars.validate import (
     SPEC_DIRECTORIES,
     _scan_file_for_leaks,
     validate_repository,
+    validate_skill_tree,
 )
 
 
 def _copy_minimal_repo(src_root: Path, dst_root: Path) -> None:
-    shutil.copy2(src_root / "SKILL.md", dst_root / "SKILL.md")
     shutil.copy2(src_root / "README.md", dst_root / "README.md")
-    (dst_root / "models").mkdir()
-    shutil.copy2(src_root / "models" / "roles.toml", dst_root / "models" / "roles.toml")
-    shutil.copy2(src_root / "models" / "banlist.toml", dst_root / "models" / "banlist.toml")
-    if (src_root / "models" / "provider_snapshot.json").is_file():
+    dst_skill = dst_root / "skill"
+    dst_skill.mkdir()
+    shutil.copy2(src_root / "skill" / "SKILL.md", dst_skill / "SKILL.md")
+    (dst_skill / "models").mkdir()
+    shutil.copy2(src_root / "skill" / "models" / "roles.toml", dst_skill / "models" / "roles.toml")
+    shutil.copy2(src_root / "skill" / "models" / "banlist.toml", dst_skill / "models" / "banlist.toml")
+    if (src_root / "snapshots" / "provider_snapshot.json").is_file():
+        (dst_root / "snapshots").mkdir()
         shutil.copy2(
-            src_root / "models" / "provider_snapshot.json",
-            dst_root / "models" / "provider_snapshot.json",
+            src_root / "snapshots" / "provider_snapshot.json",
+            dst_root / "snapshots" / "provider_snapshot.json",
         )
     for directory in SPEC_DIRECTORIES:
-        shutil.copytree(src_root / directory, dst_root / directory)
+        shutil.copytree(src_root / "skill" / directory, dst_skill / directory)
 
 
 def test_live_repository_passes_all_validation_and_redaction_gates() -> None:
@@ -40,18 +44,19 @@ def test_live_repository_passes_all_validation_and_redaction_gates() -> None:
 def test_validator_catches_broken_links_orphan_specs_and_line_budget_bloat(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     _copy_minimal_repo(repo_root, tmp_path)
+    skill_root = tmp_path / "skill"
 
     # 1. Add orphan specs (flat and nested under skills/) not linked from SKILL.md and bloat SKILL.md past 80 lines.
-    (tmp_path / "patterns" / "unrouted_extra.md").write_text("# Orphan\n", encoding="utf-8")
-    (tmp_path / "skills" / "unrouted").mkdir(parents=True)
-    (tmp_path / "skills" / "unrouted" / "SKILL.md").write_text("# Nested Orphan\n", encoding="utf-8")
-    bloated_skill = (tmp_path / "SKILL.md").read_text(encoding="utf-8") + (
+    (skill_root / "patterns" / "unrouted_extra.md").write_text("# Orphan\n", encoding="utf-8")
+    (skill_root / "skills" / "unrouted").mkdir(parents=True)
+    (skill_root / "skills" / "unrouted" / "SKILL.md").write_text("# Nested Orphan\n", encoding="utf-8")
+    bloated_skill = (skill_root / "SKILL.md").read_text(encoding="utf-8") + (
         "\n[missing](patterns/does_not_exist.md)\n" + "\n" * 40
     )
-    (tmp_path / "SKILL.md").write_text(bloated_skill, encoding="utf-8")
+    (skill_root / "SKILL.md").write_text(bloated_skill, encoding="utf-8")
 
     # 2. Bloat a blueprint spec past 150 lines.
-    target_spec = tmp_path / "blueprints" / "deterministic_plus_llm.md"
+    target_spec = skill_root / "blueprints" / "deterministic_plus_llm.md"
     target_spec.write_text(target_spec.read_text(encoding="utf-8") + ("line\n" * 130), encoding="utf-8")
 
     report = validate_repository(tmp_path, require_snapshot=False)
@@ -59,16 +64,17 @@ def test_validator_catches_broken_links_orphan_specs_and_line_budget_bloat(tmp_p
     assert any("does_not_exist.md" in err for err in report.errors)
     assert any("orphan specification 'patterns/unrouted_extra.md'" in err for err in report.errors)
     assert any("orphan specification 'skills/unrouted/SKILL.md'" in err for err in report.errors)
-    assert any("SKILL.md" in err and "exceeds budget" in err for err in report.errors)
+    assert any("skill/SKILL.md" in err and "exceeds budget" in err for err in report.errors)
     assert any("deterministic_plus_llm.md" in err and "exceeds budget" in err for err in report.errors)
 
 
 def test_validator_catches_banned_role_slug_and_secret_or_host_leakage(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     _copy_minimal_repo(repo_root, tmp_path)
+    skill_root = tmp_path / "skill"
 
     # Inject a banned Gemini 2.5 slug into roles.toml.
-    roles_path = tmp_path / "models" / "roles.toml"
+    roles_path = skill_root / "models" / "roles.toml"
     roles_path.write_text(
         roles_path.read_text(encoding="utf-8").replace(
             'primary = "deepseek/deepseek-v4.1-flash-1214"',
@@ -82,7 +88,7 @@ def test_validator_catches_banned_role_slug_and_secret_or_host_leakage(tmp_path:
     fake_home = "/" + "home" + "/" + "alice" + "/project"
     fake_email = "alice" + "@" + "private-vendor.io"
     fake_url = "https://" + "portal." + "internal" + ".corp" + "/cases/123"
-    leak_doc = tmp_path / "patterns" / "structured_extraction.md"
+    leak_doc = skill_root / "patterns" / "structured_extraction.md"
     leak_doc.write_text(
         f"# Test\n{fake_key}\n{fake_home}\n{fake_email}\n{fake_url}\n",
         encoding="utf-8",
@@ -100,19 +106,20 @@ def test_validator_catches_banned_role_slug_and_secret_or_host_leakage(tmp_path:
 def test_validator_exact_line_budget_boundaries_and_skill_routing_guards(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     _copy_minimal_repo(repo_root, tmp_path)
+    skill_root = tmp_path / "skill"
 
     # Exact 80-line SKILL.md passes; 81 lines fails.
-    skill_path = tmp_path / "SKILL.md"
+    skill_path = skill_root / "SKILL.md"
     base_skill = skill_path.read_text(encoding="utf-8").splitlines()
     skill_path.write_text("\n".join(base_skill + [""] * (80 - len(base_skill))) + "\n", encoding="utf-8")
     assert validate_repository(tmp_path, require_snapshot=False).ok
 
     skill_path.write_text("\n".join(base_skill + [""] * (81 - len(base_skill))) + "\n", encoding="utf-8")
     rep_81 = validate_repository(tmp_path, require_snapshot=False)
-    assert any("SKILL.md" in err and "exceeds budget of 80" in err for err in rep_81.errors)
+    assert any("skill/SKILL.md" in err and "exceeds budget of 80" in err for err in rep_81.errors)
 
     # Exact 150-line spec passes; 151 lines fails.
-    spec_path = tmp_path / "patterns" / "structured_extraction.md"
+    spec_path = skill_root / "patterns" / "structured_extraction.md"
     base_spec = spec_path.read_text(encoding="utf-8").splitlines()
     skill_path.write_text("\n".join(base_skill) + "\n", encoding="utf-8")
     spec_path.write_text("\n".join(base_spec + [""] * (150 - len(base_spec))) + "\n", encoding="utf-8")
@@ -126,7 +133,7 @@ def test_validator_exact_line_budget_boundaries_and_skill_routing_guards(tmp_pat
     spec_path.write_text("\n".join(base_spec) + "\n", encoding="utf-8")
     skill_path.write_text(
         "\n".join(base_skill)
-        + "\n[escape](../outside.md)\n"
+        + "\n[escape](../README.md)\n"
         + "[dir](blueprints)\n"
         + "[bad-anchor](patterns/structured_extraction.md#no-such-heading)\n"
         + '[titled-bad](patterns/no_such_titled.md "title")\n'
@@ -134,7 +141,7 @@ def test_validator_exact_line_budget_boundaries_and_skill_routing_guards(tmp_pat
         encoding="utf-8",
     )
     rep_links = validate_repository(tmp_path, require_snapshot=False)
-    assert any("escapes repository root" in err for err in rep_links.errors)
+    assert any("escapes skill root" in err for err in rep_links.errors)
     assert any("'blueprints'" in err and "non-file" in err for err in rep_links.errors)
     assert any("no-such-heading" in err for err in rep_links.errors)
     assert any("no_such_titled.md" in err for err in rep_links.errors)
@@ -142,7 +149,7 @@ def test_validator_exact_line_budget_boundaries_and_skill_routing_guards(tmp_pat
 
     # Nested skills/ specs enforce 150-line budgets (even under skipped dir names like 'build') and child links.
     skill_path.write_text("\n".join(base_skill) + "\n[build](skills/build/SKILL.md)\n", encoding="utf-8")
-    build_skill = tmp_path / "skills" / "build" / "SKILL.md"
+    build_skill = skill_root / "skills" / "build" / "SKILL.md"
     build_skill.parent.mkdir(parents=True)
     build_skill.write_text("# Build\n[broken](missing_helper.md)\n" + ("line\n" * 150), encoding="utf-8")
     rep_nested = validate_repository(tmp_path, require_snapshot=False)
@@ -205,9 +212,38 @@ def test_validator_catches_url_credential_ipv6_private_ip_and_token_bypasses(
 def test_invalid_roles_does_not_report_missing_snapshot_when_present(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     _copy_minimal_repo(repo_root, tmp_path)
-    (tmp_path / "models" / "roles.toml").write_text("schema_version = 999\n", encoding="utf-8")
-    assert (tmp_path / "models" / "provider_snapshot.json").is_file()
+    (tmp_path / "skill" / "models" / "roles.toml").write_text("schema_version = 999\n", encoding="utf-8")
+    assert (tmp_path / "snapshots" / "provider_snapshot.json").is_file()
 
     report = validate_repository(tmp_path, require_snapshot=True)
-    assert any("models/roles.toml invalid" in err for err in report.errors)
-    assert not any("missing models/provider_snapshot.json" in err for err in report.errors)
+    assert any("skill/models/roles.toml invalid" in err for err in report.errors)
+    assert not any("missing snapshots/provider_snapshot.json" in err for err in report.errors)
+
+
+def test_skill_directory_is_self_contained_when_copied_in_isolation(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    isolated_skill = tmp_path / "isolated_skill"
+    shutil.copytree(repo_root / "skill", isolated_skill)
+
+    links_checked, errors = validate_skill_tree(isolated_skill)
+    assert errors == (), f"isolated skill/ validation failed: {errors}"
+    assert links_checked >= 14
+
+
+def test_references_exempt_from_line_budget_but_still_leak_scanned(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    _copy_minimal_repo(repo_root, tmp_path)
+
+    ref_dir = tmp_path / "references"
+    ref_dir.mkdir()
+    ref_doc = ref_dir / "research_notes.md"
+    ref_doc.write_text("# Long Reference\n" + ("note\n" * 250), encoding="utf-8")
+    assert validate_repository(tmp_path, require_snapshot=False).ok
+
+    fake_key = "sk-or-v1-" + ("b2c3d4e5" * 3)
+    ref_doc.write_text(f"# Leaked Reference\n{fake_key}\n", encoding="utf-8")
+    rep = validate_repository(tmp_path, require_snapshot=False)
+    assert not rep.ok
+    assert any(
+        "references/research_notes.md" in err and "openrouter_or_openai_key" in err for err in rep.errors
+    )

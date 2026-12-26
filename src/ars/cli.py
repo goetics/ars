@@ -27,7 +27,7 @@ def _resolve_repo_root(explicit_root: str | None) -> Path:
     if explicit_root is not None:
         return Path(explicit_root).resolve()
     cwd = Path.cwd().resolve()
-    if (cwd / "models" / "roles.toml").is_file():
+    if (cwd / "skill" / "models" / "roles.toml").is_file():
         return cwd
     return Path(__file__).resolve().parents[2]
 
@@ -81,8 +81,8 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 def _cmd_scan_repo(args: argparse.Namespace) -> int:
     repo_root = _resolve_repo_root(args.repo_root)
-    roles_cfg = load_roles_config(repo_root / "models" / "roles.toml")
-    banlist_cfg = load_banlist_config(repo_root / "models" / "banlist.toml")
+    roles_cfg = load_roles_config(repo_root / "skill" / "models" / "roles.toml")
+    banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
 
     results: list[RepoScanResult] = []
     for raw_target in args.paths:
@@ -212,7 +212,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync.add_argument(
         "--allow-offline",
         action="store_true",
-        help="Fall back to existing models/provider_snapshot.json when offline.",
+        help="Fall back to existing snapshots/provider_snapshot.json when offline.",
     )
 
     p_val = sub.add_parser("validate", help="Validate TOML schemas, SKILL.md router, budgets, and redaction.")

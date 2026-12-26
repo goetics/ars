@@ -14,50 +14,44 @@ Executable, progressive-disclosure knowledge base, live model-routing layer, and
 
 ## Admission gate
 
-Every file in this repository must pass one admission rule: **it is directly consumed by a coding agent, runtime harness, or automated audit.**
+Every file under **`skill/`** must pass one admission rule: **it is directly consumed by a coding agent, runtime harness, or automated audit.** Repository development infrastructure (`src/`, `tests/`, `snapshots/`, `reports/`, `references/`, `assets/`, `install.sh`) lives at the repo root so agents consuming the installed skill never see `.git/`, tests, or raw research notes.
 
-- **Belongs in `ars` (runtime AI engineering & reusable agent specs):** live functional model slots (`models/roles.toml`) and fossil banlists (`models/banlist.toml`), context-window topologies, knowledge-pack schemas, structured-output and OpenRouter sub-provider guards, calibrated atomic/anchor evaluation mechanics, KV-cache preservation rules, drop-in cold-context adversarial audit prompts, org-agnostic asset production skills (`skills/assets/`), and the `legion` autonomous multi-agent development workflow (`legion/`).
+- **Belongs in `skill/` (runtime AI engineering & reusable agent specs):** live functional model slots (`skill/models/roles.toml`) and fossil banlists (`skill/models/banlist.toml`), context-window topologies, knowledge-pack schemas, structured-output and OpenRouter sub-provider guards, calibrated atomic/anchor evaluation mechanics, KV-cache preservation rules, drop-in cold-context adversarial audit prompts (`skill/audits/`), org-agnostic repo/asset skills (`skill/skills/`), and the `legion` autonomous multi-agent development workflow (`skill/legion/`).
 - **Stays in `.github` (static language and repo standards):** Python/Go/SQL/container coding conventions (`uv`, `ruff`, `mypy --strict`, `pytest`, raw parameterized SQL, empty `__init__.py`, Protocol fakes over `unittest.mock`, `.org-standards` sync). Target repositories inherit static standards from `https://github.com/lowmagic/.github/tree/main/code-standards` (`docs/org-standards*.md`); `ars` layers runtime AI mechanics on top without duplicating linter configs across repos.
 
 ## Progressive-disclosure design
 
-Root [SKILL.md](SKILL.md) stays under 80 lines (~60 lines) and acts strictly as a task router. Any agent harness loads near-zero baseline tokens and opens only the 1–2 specifications matching its current task (`<= 150` lines per spec, mechanically enforced by `ars validate`).
+[skill/SKILL.md](skill/SKILL.md) stays under 80 lines (~75 lines) and acts strictly as a task router. Any agent harness loads near-zero baseline tokens and opens only the 1–2 specifications matching its current task (`<= 150` lines per spec, mechanically enforced by `ars validate`).
 
 ```text
-SKILL.md                 # Thin task router (<= 80 lines)
-models/                  # roles.toml, banlist.toml, OpenRouter provider_snapshot.json
-blueprints/              # 4 system & harness architectures (<= 150 lines each)
-patterns/                # 3 extraction, rating & adversarial-judge specs (<= 150 lines each)
-harnesses/               # 2 KV-cache/effort & cold-context workflow specs (<= 150 lines each)
-audits/                  # 3 drop-in cold-context adversarial audit protocols (<= 150 lines each)
-skills/                  # Org-agnostic agent skills (e.g., skills/assets/SKILL.md, <= 150 lines each)
-legion/                  # Multi-agent autonomous development workflow, gates & prompts (<= 150 lines each)
+skill/                   # Self-contained installed skill payload (symlink target)
+  SKILL.md               # Thin task router (<= 80 lines)
+  models/                # roles.toml, banlist.toml
+  blueprints/            # 4 system & harness architectures (<= 150 lines each)
+  patterns/              # 3 extraction, rating & adversarial-judge specs (<= 150 lines each)
+  harnesses/             # 2 KV-cache/effort & cold-context workflow specs (<= 150 lines each)
+  audits/                # 3 drop-in cold-context adversarial audit protocols (<= 150 lines each)
+  skills/                # Org-agnostic agent skills (init/, assets/, <= 150 lines each)
+  legion/                # Multi-agent autonomous development workflow, gates & prompts (<= 150 lines each)
+snapshots/               # OpenRouter provider_snapshot.json cache (maintainer sync/validation)
+references/              # Non-skill research/source material (exempt from line budget; leak-scanned)
 reports/                 # Cross-repo model drift inventory (repo_model_drift.md)
-src/ars/                 # Stdlib-only sync, validation & drift-scanning CLI
+assets/                  # Repository branding & README lockups
+src/ars/                 # Stdlib-only sync, validation, drift-scanning & asset-verification CLI
+install.sh               # Idempotent skill symlink + editable CLI installer
 ```
 
-## Global symlink setup across coding harnesses
+## Installation across coding harnesses
 
-Symlink this repository once into each local harness's global skill directory so every workspace inherits the live router and `models/roles.toml` automatically:
+Use `install.sh` to symlink `skill/` into your harness skill directory and install the editable `ars` CLI (`uv tool install --editable`) so runtime skills such as `assets` can invoke `ars verify-assets` from any repository:
 
 ```bash
-REPO_DIR="$(pwd)"
-
-# Antigravity (agy CLI & IDE) + cross-agent ~/.agents directory
-mkdir -p ~/.agents/skills
-ln -sfn "$REPO_DIR" ~/.agents/skills/ars
-
-# Claude Code
-mkdir -p ~/.claude/skills
-ln -sfn "$REPO_DIR" ~/.claude/skills/ars
-
-# Codex CLI
-mkdir -p ~/.codex/skills
-ln -sfn "$REPO_DIR" ~/.codex/skills/ars
-
-# omp / custom harness skill path
-mkdir -p ~/.config/omp/skills
-ln -sfn "$REPO_DIR" ~/.config/omp/skills/ars
+./install.sh                  # Install ~/.agents/skills/ars -> ./skill + editable ars CLI
+./install.sh --all            # Also link ~/.claude/skills, ~/.codex/skills, ~/.config/omp/skills
+./install.sh --target <dir>   # Override target skills directory (repeatable)
+./install.sh --check          # Verify symlink(s) and CLI
+./install.sh --uninstall      # Remove managed symlink(s) and CLI
+./install.sh --no-cli         # Manage symlink(s) only
 ```
 
 ## CLI & verification
@@ -65,15 +59,15 @@ ln -sfn "$REPO_DIR" ~/.config/omp/skills/ars
 All runtime tooling uses the Python `>=3.12` standard library (`tomllib`, `urllib.request`, `argparse`) managed with `uv`:
 
 ```bash
-# 1. Sync models/provider_snapshot.json from OpenRouter /api/v1/models and verify roles.toml
+# 1. Sync snapshots/provider_snapshot.json from OpenRouter /api/v1/models and verify skill/models/roles.toml
 uv run ars sync-models
 
-# 2. Validate TOML schemas, SKILL.md links, Markdown line budgets, and zero-leak redaction guards
+# 2. Validate TOML schemas, skill/SKILL.md links, Markdown line budgets, and zero-leak redaction guards
 uv run ars validate
 
 # 3. Scan one or more external repositories for banned/unpinned slugs & missing require_parameters
 uv run ars scan-repo ../../lowmagic/ideamachine ../beanmachine ../magicbeans --write-report reports/repo_model_drift.md
 
-# 4. Run full offline CI gate (uv lock, ruff check, ruff format --check, mypy --strict, pytest, validate)
+# 4. Run full offline CI gate (bash -n, uv lock, ruff check, ruff format --check, mypy --strict, pytest, validate)
 make check
 ```

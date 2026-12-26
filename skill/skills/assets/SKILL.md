@@ -12,7 +12,7 @@ Engine-only workflow for repository visual assets. All aesthetic grammar, palett
 
 ## 1. Inputs & Preflight Validation
 
-Resolve inputs and validate `BRAND.md` (`uv run ars verify-assets --brand <BRAND.md>`) before generating anything:
+Resolve inputs and validate `BRAND.md` (`ars verify-assets --brand <BRAND.md>`) before generating anything:
 
 - **Required caller fields:** `slug` (kebab-case stem), `display_name` (XML/HTML-escaped in `aria-label` and `alt`), `description` (1-line summary for OG card), and `mechanism` (concrete structural verb + object or failure mode).
 - **Optional caller fields:** `brand_spec` (defaults to `<org>/.github/BRAND.md`), `candidate_count` (integer `>= 3`, default `3`; use `4–6` for broad discovery or targeted single-concept refinement), `auto_pick` (boolean, default `false`), and paired `accent_light` + `accent_dark` (only when `color_mode: ink_plus_accent`; reject partial overrides).
@@ -28,7 +28,7 @@ Fail fast unless `BRAND.md` YAML frontmatter satisfies all `schema_version: 1` i
 ### A. Pre-Generation Intent Specification (Strict Spec Consistency)
 1. Draft `candidate_count` candidates spanning **genuinely distinct emotional registers, primary silhouettes, and compositional hierarchies** staging `mechanism` under `BRAND.md` Sections 1–3.
 2. **No arbitrary figure/anatomy quotas:** Let composition and small-size negative space govern element count; avoid repetitive mood, forced bilateral symmetry, or ornamental clutter unless required by `BRAND.md`.
-3. **1:1 internal consistency:** Candidate IDs, traits, and props must match across the summary table, detailed prose, and generation prompts (`uv run ars verify-assets --spec <spec.md>`). Keep **Pre-Generation Intent** strictly separated from **Post-Render Observed Output**.
+3. **1:1 internal consistency:** Candidate IDs, traits, and props must match across the summary table, detailed prose, and generation prompts (`ars verify-assets --spec <spec.md>`). Keep **Pre-Generation Intent** strictly separated from **Post-Render Observed Output**.
 
 ### B. Actual Rendered Multi-Size & Polarity Contact Sheet
 1. Render all candidates onto a scratch/artifact **contact sheet PNG** (never committed to target repo) across every surface in `surfaces.light` and `surfaces.dark`.
@@ -51,7 +51,7 @@ Fail fast unless `BRAND.md` YAML frontmatter satisfies all `schema_version: 1` i
 
 Delegate candidate review to a **fresh cold-context visual reviewer** (cross-family model where available; zero shared builder history):
 
-1. **Stage 1 — Blind Observation (`uv run ars verify-assets --blind-dir <dir>`):** Pass **only** shuffled neutral candidate plates (`Alpha`, `Beta`, …) with titles, repo `slug`, metaphors, prompts, and prior rankings stripped. Reviewer independently records from pixels alone: *(a)* literal depiction, *(b)* apparent actions, *(c)* temperament/personality, *(d)* relationships among figures/elements, *(e)* strongest identifying hooks, *(f)* anatomical/structural/polarity defects, and *(g)* actual recognizability across small-size pixel renders.
+1. **Stage 1 — Blind Observation (`ars verify-assets --blind-dir <dir>`):** Pass **only** shuffled neutral candidate plates (`Alpha`, `Beta`, …) with titles, repo `slug`, metaphors, prompts, and prior rankings stripped. Reviewer independently records from pixels alone: *(a)* literal depiction, *(b)* apparent actions, *(c)* temperament/personality, *(d)* relationships among figures/elements, *(e)* strongest identifying hooks, *(f)* anatomical/structural/polarity defects, and *(g)* actual recognizability across small-size pixel renders.
 2. **Stage 2 — Disclosed Rubric & Generative Name-Swap Test:** Disclose `slug`, `description`, `mechanism`, `BRAND.md`, and intended concepts. Score semantic fit, distinctiveness, stylistic authenticity, memorability, structural/anatomical coherence, hierarchy, silhouette, optical-size adaptability, polarity performance, and vectorizability. Run a **generative Name-Swap Test** naming concrete alternative projects each mark could plausibly represent.
 3. **Explicit Triage Outcomes (Never Manufacture a Winner):**
    - **Reject (single or all candidates):** Candidate fails semantic fit, Name-Swap Test, or basic coherence. Rejecting **all** candidates is explicitly permitted; regenerate with revised framing (max 2 retries under `auto_pick: true`, then halt for user direction).
@@ -72,5 +72,5 @@ Delegate candidate review to a **fresh cold-context visual reviewer** (cross-fam
 
 ## 5. Mandatory Verification Gate Before Commit
 
-1. **Deterministic Bundle & Hygiene Gate:** Run `uv run ars verify-assets --brand <BRAND.md> --assets-dir assets --slug <slug>` to assert valid XML/`viewBox`/dimensions, `role="img"`, zero `<image>`/`<script>`/`<text>`/`<filter>`/`@font-face`/drop-shadows, zero full-canvas background `<rect>` traps on standalone marks/lockups, scoped hex palette compliance (`#fff`/`#000` inside `<mask>` only), and exact binary `favicon.ico`, mark PNG, lockup PNG, and `og-card.png` pixel dimensions.
+1. **Deterministic Bundle & Hygiene Gate:** Run `ars verify-assets --brand <BRAND.md> --assets-dir assets --slug <slug>` to assert valid XML/`viewBox`/dimensions, `role="img"`, zero `<image>`/`<script>`/`<text>`/`<filter>`/`@font-face`/drop-shadows, zero full-canvas background `<rect>` traps on standalone marks/lockups, scoped hex palette compliance (`#fff`/`#000` inside `<mask>` only), and exact binary `favicon.ico`, mark PNG, lockup PNG, and `og-card.png` pixel dimensions.
 2. **Actual Rendered Pixel & Rubric Sign-Off:** Render final SVGs against every `surfaces.light` and `surfaces.dark` swatch at master, `contact_sheet_check_sizes_px`, and `min(favicon_ico_sizes_px)` under both color schemes; inspect dark-ink PNG exports to verify opaque light backdrops and confirm every `BRAND.md` Section 6 checklist item passes before committing.

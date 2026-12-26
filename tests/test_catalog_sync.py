@@ -174,16 +174,16 @@ def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.000000036") -> 
 
 def test_sync_models_writes_snapshot_and_handles_offline_fallback(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    models_dir = tmp_path / "models"
-    models_dir.mkdir()
-    shutil.copy2(repo_root / "models" / "roles.toml", models_dir / "roles.toml")
+    models_dir = tmp_path / "skill" / "models"
+    models_dir.mkdir(parents=True)
+    shutil.copy2(repo_root / "skill" / "models" / "roles.toml", models_dir / "roles.toml")
 
     report = sync_models(tmp_path, fetcher=FakeCatalogFetcher(_synthetic_openrouter_models()))
     assert report.errors == ()
     assert report.price_changes == ()
     assert report.used_offline_snapshot is False
     assert report.model_count == 18
-    assert (models_dir / "provider_snapshot.json").is_file()
+    assert (tmp_path / "snapshots" / "provider_snapshot.json").is_file()
 
     # Subsequent price shift is flagged both against expected_input_cost_per_1m_usd and previous snapshot.
     report_repriced = sync_models(
@@ -206,7 +206,7 @@ def test_sync_models_writes_snapshot_and_handles_offline_fallback(tmp_path: Path
 
 def test_verify_roles_rejects_missing_structured_outputs_or_modality() -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    roles_cfg = load_roles_config(repo_root / "models" / "roles.toml")
+    roles_cfg = load_roles_config(repo_root / "skill" / "models" / "roles.toml")
     broken_models = _synthetic_openrouter_models()
     for entry in broken_models:
         if entry["id"] == "deepseek/deepseek-v4.1-flash-1214":
@@ -222,9 +222,9 @@ def test_verify_roles_rejects_missing_structured_outputs_or_modality() -> None:
 
 def test_cli_sync_models_from_source_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    models_dir = tmp_path / "models"
-    models_dir.mkdir()
-    shutil.copy2(repo_root / "models" / "roles.toml", models_dir / "roles.toml")
+    models_dir = tmp_path / "skill" / "models"
+    models_dir.mkdir(parents=True)
+    shutil.copy2(repo_root / "skill" / "models" / "roles.toml", models_dir / "roles.toml")
 
     src_json = tmp_path / "catalog.json"
     import json
@@ -233,7 +233,7 @@ def test_cli_sync_models_from_source_file(tmp_path: Path, capsys: pytest.Capture
     main(["--repo-root", str(tmp_path), "sync-models", "--source-file", str(src_json)])
     out = json.loads(capsys.readouterr().out)
     assert out["errors"] == []
-    loaded = load_provider_snapshot(models_dir / "provider_snapshot.json")
+    loaded = load_provider_snapshot(tmp_path / "snapshots" / "provider_snapshot.json")
     assert "openai/gpt-6.1-terra" in loaded.models
 
 
@@ -261,7 +261,7 @@ def test_cli_sync_models_from_source_file(tmp_path: Path, capsys: pytest.Capture
 )
 def test_banlist_catches_fossil_variants_without_flagging_code_identifiers(slug: str) -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    banlist_cfg = load_banlist_config(repo_root / "models" / "banlist.toml")
+    banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
     assert any(rule.compiled.search(slug) for rule in banlist_cfg.rules), slug
     assert not any(rule.compiled.search("x = o1 + o3") for rule in banlist_cfg.rules)
     assert not any(rule.compiled.search("openai/gpt-5.6-cyber") for rule in banlist_cfg.rules)
@@ -270,7 +270,7 @@ def test_banlist_catches_fossil_variants_without_flagging_code_identifiers(slug:
 
 def test_roles_strict_schema_and_cross_checks(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    raw_roles = (repo_root / "models" / "roles.toml").read_text(encoding="utf-8")
+    raw_roles = (repo_root / "skill" / "models" / "roles.toml").read_text(encoding="utf-8")
 
     # Unknown keys and non-deny data_collection must be rejected.
     for broken in (

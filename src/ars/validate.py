@@ -20,6 +20,7 @@ SKILL_MAX_LINES = 80
 SPEC_MAX_LINES = 150
 REPORT_MAX_LINES = 260
 
+SKILL_DIR_NAME = "skill"
 SPEC_DIRECTORIES: tuple[str, ...] = ("blueprints", "patterns", "harnesses", "audits", "skills", "legion")
 
 ALLOWED_URL_HOSTS: frozenset[str] = frozenset(
@@ -244,11 +245,11 @@ def _markdown_heading_anchors(md_text: str) -> set[str]:
     return anchors
 
 
-def _check_skill_routing(repo_root: Path) -> tuple[int, list[str]]:
+def _check_skill_routing(skill_root: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
-    skill_path = repo_root / "SKILL.md"
+    skill_path = skill_root / "SKILL.md"
     if not skill_path.is_file():
-        return 0, ["missing root SKILL.md router"]
+        return 0, ["missing skill/SKILL.md router"]
 
     skill_text = skill_path.read_text(encoding="utf-8")
     link_pairs = _extract_skill_links(skill_text)
@@ -256,14 +257,15 @@ def _check_skill_routing(repo_root: Path) -> tuple[int, list[str]]:
     if not referenced:
         errors.append("SKILL.md does not reference any target files")
 
+    resolved_skill_root = skill_root.resolve()
     resolved_rel: set[str] = set()
     anchor_cache: dict[Path, set[str]] = {}
     for ref, anchor in link_pairs:
-        candidate = (repo_root / ref).resolve()
+        candidate = (skill_root / ref).resolve()
         try:
-            rel = candidate.relative_to(repo_root.resolve())
+            rel = candidate.relative_to(resolved_skill_root)
         except ValueError:
-            errors.append(f"SKILL.md path {ref!r} escapes repository root")
+            errors.append(f"SKILL.md path {ref!r} escapes skill root")
             continue
         if not candidate.is_file():
             errors.append(f"SKILL.md references non-existent or non-file path {ref!r}")
@@ -278,29 +280,29 @@ def _check_skill_routing(repo_root: Path) -> tuple[int, list[str]]:
     required_targets: list[str] = ["models/roles.toml", "models/banlist.toml"]
     nested_skill_docs: list[Path] = []
     for directory in SPEC_DIRECTORIES:
-        dir_path = repo_root / directory
+        dir_path = skill_root / directory
         if not dir_path.is_dir():
             errors.append(f"missing required specification directory {directory!r}")
             continue
         raw_md_files = (
             sorted(dir_path.rglob("*.md")) if directory == "skills" else sorted(dir_path.glob("*.md"))
         )
-        md_files = [md for md in raw_md_files if not _is_skipped_rel_path(md.relative_to(repo_root).parts)]
+        md_files = [md for md in raw_md_files if not _is_skipped_rel_path(md.relative_to(skill_root).parts)]
         if not md_files:
             errors.append(f"specification directory {directory!r} contains no Markdown specs")
-        required_targets.extend(md.relative_to(repo_root).as_posix() for md in md_files)
+        required_targets.extend(md.relative_to(skill_root).as_posix() for md in md_files)
         if directory == "skills":
             nested_skill_docs.extend(md_files)
 
     for skill_doc in nested_skill_docs:
-        doc_rel = skill_doc.relative_to(repo_root).as_posix()
+        doc_rel = skill_doc.relative_to(skill_root).as_posix()
         doc_text = skill_doc.read_text(encoding="utf-8")
         for ref, anchor in _extract_skill_links(doc_text):
             candidate = (skill_doc.parent / ref).resolve()
             try:
-                candidate.relative_to(repo_root.resolve())
+                candidate.relative_to(resolved_skill_root)
             except ValueError:
-                errors.append(f"{doc_rel} path {ref!r} escapes repository root")
+                errors.append(f"{doc_rel} path {ref!r} escapes skill root")
                 continue
             if not candidate.is_file():
                 errors.append(f"{doc_rel} references non-existent or non-file path {ref!r}")
@@ -320,6 +322,38 @@ def _check_skill_routing(repo_root: Path) -> tuple[int, list[str]]:
     return len(referenced), errors
 
 
+def validate_skill_tree(skill_root: Path) -> tuple[int, tuple[str, ...]]:
+    """Validate that a standalone skill/ directory is self-contained and internally consistent."""
+    errors: list[str] = []
+    roles_path = skill_root / "models" / "roles.toml"
+    banlist_path = skill_root / "models" / "banlist.toml"
+
+    roles_cfg: RolesConfig | None = None
+    banlist_cfg: BanlistConfig | None = None
+    if not roles_path.is_file():
+        errors.append("missing models/roles.toml in skill directory")
+    else:
+        try:
+            roles_cfg = load_roles_config(roles_path)
+        except (ValueError, TypeError) as err:
+            errors.append(f"models/roles.toml invalid: {err}")
+
+    if not banlist_path.is_file():
+        errors.append("missing models/banlist.toml in skill directory")
+    else:
+        try:
+            banlist_cfg = load_banlist_config(banlist_path)
+        except (ValueError, TypeError) as err:
+            errors.append(f"models/banlist.toml invalid: {err}")
+
+    if roles_cfg is not None and banlist_cfg is not None:
+        errors.extend(_check_roles_not_banned(roles_cfg, banlist_cfg))
+
+    links_checked, routing_errors = _check_skill_routing(skill_root)
+    errors.extend(routing_errors)
+    return links_checked, tuple(errors)
+
+
 def _check_markdown_budgets(repo_root: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
     checked = 0
@@ -328,10 +362,12 @@ def _check_markdown_budgets(repo_root: Path) -> tuple[int, list[str]]:
         rel_parts = md_path.relative_to(repo_root).parts
         if _is_skipped_rel_path(rel_parts):
             continue
-        checked += 1
         rel = md_path.relative_to(repo_root).as_posix()
+        if rel.startswith("references/"):
+            continue
+        checked += 1
         line_count = len(md_path.read_text(encoding="utf-8").splitlines())
-        if rel == "SKILL.md":
+        if rel == f"{SKILL_DIR_NAME}/SKILL.md":
             limit = SKILL_MAX_LINES
         elif rel.startswith("reports/"):
             limit = REPORT_MAX_LINES
@@ -415,28 +451,29 @@ def validate_repository(repo_root: Path, *, require_snapshot: bool = True) -> Va
     errors: list[str] = []
     warnings: list[str] = []
 
-    roles_path = repo_root / "models" / "roles.toml"
-    banlist_path = repo_root / "models" / "banlist.toml"
-    snapshot_path = repo_root / "models" / "provider_snapshot.json"
+    skill_root = repo_root / SKILL_DIR_NAME
+    roles_path = skill_root / "models" / "roles.toml"
+    banlist_path = skill_root / "models" / "banlist.toml"
+    snapshot_path = repo_root / "snapshots" / "provider_snapshot.json"
 
     roles_cfg: RolesConfig | None = None
     banlist_cfg: BanlistConfig | None = None
 
     if not roles_path.is_file():
-        errors.append("missing models/roles.toml")
+        errors.append("missing skill/models/roles.toml")
     else:
         try:
             roles_cfg = load_roles_config(roles_path)
         except (ValueError, TypeError) as err:
-            errors.append(f"models/roles.toml invalid: {err}")
+            errors.append(f"skill/models/roles.toml invalid: {err}")
 
     if not banlist_path.is_file():
-        errors.append("missing models/banlist.toml")
+        errors.append("missing skill/models/banlist.toml")
     else:
         try:
             banlist_cfg = load_banlist_config(banlist_path)
         except (ValueError, TypeError) as err:
-            errors.append(f"models/banlist.toml invalid: {err}")
+            errors.append(f"skill/models/banlist.toml invalid: {err}")
 
     if roles_cfg is not None and banlist_cfg is not None:
         errors.extend(_check_roles_not_banned(roles_cfg, banlist_cfg))
@@ -448,11 +485,11 @@ def validate_repository(repo_root: Path, *, require_snapshot: bool = True) -> Va
             errors.extend(snap_errors)
             warnings.extend(price_changes)
         except (ValueError, TypeError) as err:
-            errors.append(f"models/provider_snapshot.json invalid: {err}")
+            errors.append(f"snapshots/provider_snapshot.json invalid: {err}")
     elif require_snapshot and not snapshot_path.is_file():
-        errors.append("missing models/provider_snapshot.json (run `uv run ars sync-models`)")
+        errors.append("missing snapshots/provider_snapshot.json (run `uv run ars sync-models`)")
 
-    skill_links_checked, skill_errors = _check_skill_routing(repo_root)
+    skill_links_checked, skill_errors = _check_skill_routing(skill_root)
     errors.extend(skill_errors)
 
     md_checked, md_errors = _check_markdown_budgets(repo_root)
