@@ -79,6 +79,7 @@ SKIP_SCAN_SUFFIXES: frozenset[str] = frozenset(
         ".pyc",
         ".pyo",
         ".png",
+        ".ico",
         ".jpg",
         ".jpeg",
         ".pdf",

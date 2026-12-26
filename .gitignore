@@ -22,6 +22,7 @@ __pycache__/
 /build/
 
 # Anchored root data and artifact directories (never unanchored data/, which masks src/**/data/)
+/.state/
 /data/
 /artifacts/
 *.duckdb*

@@ -54,7 +54,7 @@ Do **not** import `lowmagic` ceremony (`.org-standards`, `sync.sh`, `docs/org-st
    - `README.md`: project title, `**Status:** \`<lifecycle>\`` (default `experimental`), 1-line `description`, and concise run/`make check` instructions.
    - `LICENSE`: copy `goetics/.github/templates/LICENSE` (MIT) with the current year.
    - `AGENTS.md`: copy `goetics/.github/templates/AGENTS.md` and resolve **every** bracketed `[...]` placeholder (delete the `Skills:` line if the repo does not ship skills).
-   - `.gitignore`: `.env`, `data/`, `artifacts/`, editor/OS temp files, and stack caches (`.venv/`, `__pycache__/`, `.mypy_cache/`, `.pytest_cache/`, `.ruff_cache/` for Python).
+   - `.gitignore`: `.env`, `/.state/`, `/data/`, `/artifacts/` (root-anchored so `src/**/data/` is never masked), editor/OS temp files, and stack caches (`.venv/`, `__pycache__/`, `.mypy_cache/`, `.pytest_cache/`, `.ruff_cache/` for Python).
    - `Makefile`: single offline `make check` target running substantive lint/format/type/test checks for `stack` (or a real repo-hygiene check when `stack == none`—never a vacuous no-op).
 4. **Mandatory Post-Init Verification Gate (must pass before commit):**
    - [ ] Required files exist: `README.md`, `LICENSE`, `AGENTS.md`, `.gitignore`, `Makefile`.

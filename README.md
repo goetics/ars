@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ars-lockup-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/ars-lockup-light.svg">
-    <img alt="ars" src="docs/assets/ars-lockup-light.svg" width="240">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/ars-lockup-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/ars-lockup-light.svg">
+    <img alt="ars" src="assets/ars-lockup-light.svg" width="240">
   </picture>
 </p>
 
