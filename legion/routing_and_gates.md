@@ -1,6 +1,6 @@
 # Legion: Quota Routing (`legion` CLI), Quality Gates, Testing & Git Integration
 
-Delegate all provider quota polling, hard-constraint filtering, pace-ratio scoring, in-flight lease tracking, and optional external-CLI execution wrapping to the standalone `goetics/legion` CLI (`legion quota`, `legion route`, `legion exec`, `legion lease`). Read alongside [models/roles.toml](../models/roles.toml).
+Delegate provider quota polling, hard-constraint filtering, pace-ratio scoring, in-flight lease tracking, campaign worktree/semaphore coordination, and external-CLI wrapping to the standalone `goetics/legion` CLI (`legion campaign`, `quota`, `route`, `exec`, `lease`). Read alongside [models/roles.toml](../models/roles.toml).
 
 ## 1. Deterministic Routing via `legion` CLI (Sensitivity Gate First)
 
@@ -22,6 +22,23 @@ Every Legion campaign locks `sensitivity` (`nonsensitive | in_house | local_only
      ```
      `legion exec` enforces the configured per-provider binary allowlist (`[exec.allowed_binaries]`), claims the dispatch atomically (single-use), auto-renews any backing lease on a heartbeat, reaps the full process group on timeout/`SIGINT`/`SIGTERM`, and automatically records `ERROR`/`STALL_RETRY`/`CANCELLED` telemetry (exit `6` on worker failure/timeout/interrupt; exit `0` defaults to `--on-zero defer`, transitioning any lease to `pending_poll_release` and waiting for post-review `legion record --dispatch-id <id>`).
    - For native harness subagents (not wrapped by `legion exec`), extend long-running workers (`>1800s`) with `legion lease renew --lease-id <id>`; on abort, release immediately with `legion lease cancel --lease-id <id> --reason <str>`.
+3. **Calibrated System One Decisions (`legion decide` / `legion calibrate`, `roles.legion_decision_client`):**
+   ```bash
+   # Calibrate offline from >= 100 labeled JSONL traces (computes 10-bin ECE <= 0.05, Brier, cutoffs)
+   legion calibrate --traces traces.jsonl --route-id <rid> --questions questions.json --out-dir lockfiles/ --json
+
+   # Run a lockfile-gated System One decision batch (noul / choice / score) via google/gemini-decision-2
+   legion decide --route-id <rid> --questions questions.json --state state.json \
+     --lockfile lockfiles/calibration.<rid>.google_gemini-decision-2-20261215.json \
+     --sensitivity <nonsensitive|in_house|local_only> --json
+   ```
+   - `legion decide` uses `FailoverDecisionClient` (`google_direct_then_openrouter`, controlled by `GEMINI_API_ROUTING_MODE=direct_first|direct_only|openrouter_only`): calls Google's direct `POST https://generativelanguage.googleapis.com/v1beta/decisions` (`GEMINI_API_KEY`, fallback `GOOGLE_API_KEY`, model `gemini-decision-2`) first and fails over to OpenRouter `POST /api/v1/decisions` (`provider.data_collection = "deny"`) only on missing Google key, `402`/`429`/`RESOURCE_EXHAUSTED`, `5xx`/timeout/transport errors, or `404`. It hard-rejects `sensitivity == "local_only"` (exit `3`) before reading keys or touching the network, verifies `(route_id, question_prompt_hash, model_version_id)` calibration lockfile parity across both transports, applies primitive-specific confidence gates (`noul` 3-band; `choice` 2-band + mandatory `"other"` abstention; `score` confidence floor), logs bounded JSONL telemetry (`provider_surface`, `model_version_id`, `failover_reason`) without secrets/raw state, and forbids silent fallback. Use `--raw` (mutually exclusive with `--lockfile`) strictly for uncalibrated trace collection (`calibrated: false`).
+4. **Gemini Transport Precedence (`google/gemini-*` Models Only — Multi-Provider Selection Unchanged):**
+   - Multi-provider selection is unchanged: `PRIME` (`intellect-4`) remains first for eligible `nonsensitive` implementation tasks, and Codex (OpenAI account quota) and Antigravity (`agy` Google account quota) remain equal quota-balanced peers governed by `legion route` pace-ratio scoring and cross-family review rules.
+   - Whenever provider/role selection resolves to a `google/gemini-*` model, transport follows `google_direct_then_openrouter` (with `agy` first for covered harness slots):
+     1. **Tier 1 — `agy` Account Quota (`agy_harness`):** Use the Antigravity harness when invoking an `agy`-covered model inside the harness and `agy` quota is available.
+     2. **Tier 2 — Direct Google Gemini API (`google_direct`):** For any `google/gemini-*` model not covered by `agy` quota—or any programmatic HTTP/API call (ETL, evals, judges, `legion decide`, standalone scripts)—call Google's direct API (`GEMINI_API_KEY`, fallback `GOOGLE_API_KEY`) first, stripping the `google/` prefix (`google/gemini-3.8-flash` -> `gemini-3.8-flash`), enforcing `responseSchema` for structured outputs, and preserving thinking/effort settings.
+     3. **Tier 3 — OpenRouter Failover Only (`openrouter_fallback`):** Fail over to OpenRouter (`OPENROUTER_API_KEY`, keeping `google/<slug>`, enforcing `provider.data_collection = "deny"` and `provider.require_parameters = true` with `response_format`) **only** on missing Google API key, `HTTP 402`/`429`/`RESOURCE_EXHAUSTED`, `HTTP 5xx`/timeout/transport errors, or `HTTP 404` (endpoint/model not offered on Google direct). **Never** fail over on `HTTP 400`, `401`/`403`, schema errors, or `sensitivity == "local_only"` (fail closed). Override with `GEMINI_API_ROUTING_MODE=direct_first|direct_only|openrouter_only` for testing.
 
 ## 2. Model Evaluation & 8-Role Allocation Matrix
 
@@ -69,13 +86,31 @@ Match test technique to failure physics rather than line-coverage vanity targets
 2. **Gate `G2` — Expensive Milestone & Pre-Release Gate:**
    - Lockfile & dependency integrity (`uv lock --check` / `cargo deny`), full integration/property/concurrency/fault suites, benchmark & memory-ceiling comparison against `SPEC.md` budgets, state/usage schema & egress check, ADR compliance, and cold `legion_adversarial_reviewer` sign-off.
 
-## 5. KV-Cache Efficiency & Git Detached-Worktree Protocol
+## 5. KV-Cache Efficiency, Campaign Semaphores & Two-Tier Git Worktrees
 
 - **Cache & Sandbox Hygiene:** Keep the Orchestrator on **one fixed model and effort tier** for the entire session; delegate multi-turn file edits to isolated workers so noisy tool outputs never enter the trunk prefix. Pass `UV_CACHE_DIR=/tmp/uv-cache` (or shared `CARGO_TARGET_DIR`) in sandboxed gates so read-only home caches never block builds.
-- **Pre-Flight `prime-runner` Probe (Once at Session Start):** Verify `(1) sensitivity == "nonsensitive"`, `(2) git rev-parse --verify HEAD` succeeds (commit initial scaffold first if unborn), and `(3) prime-agent --help` is reachable (run `prime-runner` `run.sh` outside network-isolated sandboxes only when `prime_allowed = true`). Cache `prime_status` in `STATE.json` so tasks never stall re-probing.
-- **Detached Worktree Lifecycle (`prime-runner` & Native Workers):**
-  1. Snapshot dirty user files before starting (`git status --porcelain -uall`); **never** reset, stash-drop, or overwrite pre-existing user edits.
-  2. Spawn each worker in a detached worktree at `BASE=$(git rev-parse HEAD)` (`run.sh '<G1 cmd>'`). Workers **never** commit, push, rebase, or nest delegations (`RLM_MAX_DEPTH=0`).
+- **Tier 1 — Campaign Worktree & Attention Semaphore (`legion campaign`):** Run each concurrent project in its own campaign worktree + branch (`legion/<cid>`) branched from `main` or `HEAD`, backed by SQLite in `$XDG_STATE_HOME/legion/`:
+  ```bash
+  # Start campaign worktree, check active siblings & soft path-scope overlaps
+  legion campaign start --repo . --base <main|HEAD> --id <cid> [--scope <path...>] --json
+  # Inspect active/waiting campaigns across repos (reconciles git worktrees & merged branches)
+  legion campaign list [--repo .] [--all] --json
+  # Open attention semaphore on stop conditions (writes inbox.json; optional config hook)
+  legion campaign signal --id <cid> --state <ready_for_merge|needs_input|blocked> \
+    --summary "<reason>" --artifact "<path>" --json
+  # Instant (<1ms) human inbox check for shell prompt / tmux status
+  legion campaign inbox [--short]
+  # Close semaphore, release path scope, and prune campaign worktree after merge
+  legion campaign close --id <cid> [--remove-worktree] --json
+  ```
+  - **Auto-Close on Merge & Reconcile:** `legion campaign sync` (auto-run on `list`/`inbox`/`start`) checks `git worktree list --porcelain` and `git merge-base --is-ancestor <branch> <base>` so branches merged manually or via PR auto-close their semaphores instead of leaking.
+  - **Notifications:** Core semaphore state lives in SQLite + atomically updated `$XDG_STATE_HOME/legion/inbox.json` (zero-dependency, SSH/headless-safe). An optional, off-by-default config hook (`[notifications] on_signal_cmd`) can invoke `notify-send`, `tmux display-message`, or a webhook on `signal` transitions.
+  - **Standalone Git Fallback:** If `legion campaign` is unavailable, create the worktree via `git worktree add -b legion/<cid> ../<repo>-<cid> <base-ref>`, inspect siblings with `git worktree list --porcelain`, and record `attention` in `/.state/legion/<cid>/STATE.json`.
+  - **Merge Serialization:** Before merging a finished campaign branch into `<base>`, verify `<base>` is up to date, rebase/merge serially, rerun `Gate G2`, then close and remove the worktree.
+- **Pre-Flight `prime-runner` Probe (Once per Campaign Start):** Verify `(1) sensitivity == "nonsensitive"`, `(2) git rev-parse --verify HEAD` succeeds (commit initial scaffold first if unborn), and `(3) prime-agent --help` is reachable (run `prime-runner` `run.sh` outside network-isolated sandboxes only when `prime_allowed = true`). Cache `prime_status` in `STATE.json` so tasks never stall re-probing.
+- **Tier 2 — Detached Worker Worktrees (`prime-runner` & Native Workers, inside Campaign Worktree):**
+  1. Snapshot dirty files in the campaign worktree before starting (`git status --porcelain -uall`); **never** reset, stash-drop, or overwrite pre-existing edits.
+  2. Spawn each worker in a detached worktree at `BASE=$(git rev-parse HEAD)` (`run.sh '<G1 cmd>'`). Workers **never** commit, push, rebase, or nest delegations (`RLM_MAX_DEPTH=0`). Because `/.state/` is gitignored, paste required `SPEC.md` excerpts inline into worker prompts.
   3. Extract **only** reviewed, owned repo-relative file paths via `patch.sh "$JOB" <approved-files...>` (rejects unexpected worker commits, directory wildcards, destination overlaps, and locked `tests/` tampering).
-  4. Apply serially (`git apply --check "$JOB/review.patch" && git apply "$JOB/review.patch"`), rerun `Gate G1` in destination, remove the detached worktree (`git worktree remove --force "$JOB/wt"`), and create small atomic local checkpoint commits **only** when local commits are authorized.
+  4. Apply serially (`git apply --check "$JOB/review.patch" && git apply "$JOB/review.patch"`), rerun `Gate G1` in the campaign worktree, remove the detached worker worktree (`git worktree remove --force "$JOB/wt"`), and create small atomic local commits on `legion/<cid>` when authorized.
   5. **Hard Authorization Split:** Local branch edits/commits are distinct from `git push`, tag creation, package publishing, or deployment—**never** push or publish without explicit per-action user authorization.

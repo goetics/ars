@@ -8,8 +8,8 @@ Self-contained prompts for detached Git worktrees (`prime-runner` heredocs, Anti
 SLICE: `<slice-id>` — `<one-line behavioral objective>`
 ASSURANCE TIER: `<tier>` | WORKSPACE: Detached Git worktree at `BASE=<sha>`
 
-AUTHORITATIVE CONTRACT (`SPEC.md` excerpt & invariants):
-<paste or reference exact SPEC.md section lines and public contract stubs>
+AUTHORITATIVE CONTRACT (`SPEC.md` excerpt & invariants — pasted inline since `/.state/` is gitignored):
+<paste exact SPEC.md section lines and public contract stubs>
 
 SCOPE & FILE OWNERSHIP:
 - Editable `owned_paths` (ONLY modify or create these repo-relative paths): `<path1>, <path2>`
@@ -46,7 +46,7 @@ Read ONLY `SPEC.md` lines `<A-B>` and the public contract stubs in `<stub-paths>
 
 ```text
 Act as an independent cold-context Code Reviewer (`roles.legion_code_reviewer`, cross-family from implementer).
-Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), `git diff <base>` across `owned_paths` + `test_paths`, `Gate G1` output, and `OUTPUT_PATH` (`<e.g., results/reviews/NN-<slug>.md or /tmp/reviews/...>`).
+Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), `git diff <base>` across `owned_paths` + `test_paths`, `Gate G1` output, and `OUTPUT_PATH` (`<e.g., .state/legion/<cid>/reviews/NN-<slug>.md or /tmp/reviews/...>`).
 
 1. Challenge both the code and its underlying assumptions:
    - Verify every `[REQ]` and invariant in `SPEC.md` is enforced without silent fallbacks, swallowed errors, unbounded memory/loops, or race/ordering hazards.
@@ -60,7 +60,7 @@ Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slic
 ## 4. Cold-Context Adversarial Review Prompt (`legion_adversarial_reviewer`)
 
 ```text
-Act as a cold-context Adversarial Reviewer (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros and `OUTPUT_PATH` `<e.g., results/reviews/NN-<slug>-adversarial.md or /tmp/reviews/...>`). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
+Act as a cold-context Adversarial Reviewer (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros and `OUTPUT_PATH` `<e.g., .state/legion/<cid>/reviews/NN-<slug>-adversarial.md or /tmp/reviews/...>`). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
 
 1. Attack the milestone/system across: (a) invalid state reachability & invariant bypass, (b) concurrency, cancellation, partial-write & crash recovery, (c) resource exhaustion & latency cliff inputs, (d) secret/egress leakage (`audits/bounded_security_and_egress.md`), and (e) vacuous tests or acceptance-criteria gaming.
 2. Prose opinions ("might race") are insufficient: construct minimal executable counterexamples, failing property seeds, or concrete state-trace proofs, and state the cheapest experiment/fix that eliminates each flaw.
@@ -71,12 +71,12 @@ Act as a cold-context Adversarial Reviewer (`roles.legion_adversarial_reviewer`,
 ## 5. Serial Integration & Verification Protocol (`legion_orchestrator`)
 
 ```text
-Execute from the destination repository root for completed worker job `$JOB` (`BASE=$(cat "$JOB/base")`):
+Execute from the campaign worktree root for completed worker job `$JOB` (`BASE=$(cat "$JOB/base")`):
 1. Confirm `git rev-parse HEAD` matches `$BASE` and inspect `git -C "$JOB/wt" status --short -uall` + `diff --stat "$BASE"`.
 2. Assert changed paths are a subset of `owned_paths` (zero edits to locked `test_paths`, configs, or untracked artifacts).
 3. Build scoped patch: `bash "$PRIME_RUNNER_SCRIPTS/patch.sh" "$JOB" <exact-approved-owned-paths...>`.
 4. Read `$JOB/review.patch`; run `git apply --check "$JOB/review.patch" && git apply "$JOB/review.patch"`.
-5. Run `Gate G1` + affected integration/regression tests in destination. If green and cold review is `APPROVE`:
-   - Remove worktree (`git worktree remove --force "$JOB/wt"`), append `results/usage.jsonl`, write `handoffs/NN-<slug>.md`, and atomically update `STATE.json`.
-   - If any gate fails post-apply, revert only the applied patchPaths (preserving pre-existing user changes) and route failure evidence into bounded retry (`<=2`).
+5. Run `Gate G1` + affected integration/regression tests in the campaign worktree. If green and cold review is `APPROVE`:
+   - Remove detached worker worktree (`git worktree remove --force "$JOB/wt"`), call `legion record`, write `.state/legion/<cid>/handoffs/NN-<slug>.md`, and atomically update `.state/legion/<cid>/STATE.json`.
+   - If any gate fails post-apply, revert only the applied patchPaths (preserving pre-existing edits) and route failure evidence into bounded retry (`<=2`).
 ```

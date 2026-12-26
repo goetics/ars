@@ -8,7 +8,7 @@ Unanchored integer Likert scales (`1..5`) and verbalized confidence scores (`con
 
 1. **Atomic Binary Nouls Combined in Code (`ideamachine/src/im/jev.py`):**
    - Decompose multi-criteria judgments into atomic yes/no questions over structured state fields (`{a, b}` or `{lines, summary}`) with explicit `criteria: {"true": "...", "false": "..."}`.
-   - Query a calibrated probability engine (`calibrated_atomic_screener`: `jev-1.14.0` via `/api/v1/systemone`, returning $P(\text{yes}) \in [0, 1]$ at `$0.042/1M` input tokens).
+   - Query a calibrated probability engine: for new `legion` / multi-primitive (`noul`, `choice`, `score`) workflows, use `legion_decision_client` (`google/gemini-decision-2` via `legion decide` / `legion calibrate`, `/api/v1/decisions` at `$0.10/1M` input tokens, `$0` output, with mandatory calibration lockfiles); legacy `ideamachine` binary screening uses `calibrated_atomic_screener` (`jev-1.14.0` via `/api/v1/systemone` at `$0.042/1M` input tokens).
    - Combine atomic probabilities in deterministic code, never inside a prompt:
      - *Correlated multi-wording mean (`pulls4`)*: averaging 4 phrasings of tension stabilized AUC at `0.79–0.81` across unseen sheets where single phrasings overfit known examples (`0.84` vs `0.77`).
      - *Conjunctive `min`*: analogies require `min(P(different_subjects), P(same_structure))`.
