@@ -85,7 +85,7 @@ class BrandSpec:
     readme_mark_width_px: int
     optical_sizes_px: tuple[int, ...] = ()
     mark_png_size_px: int | None = None
-    lockup_size_px: tuple[int, int] = (1200, 320)
+    lockup_size_px: tuple[int, int] = (512, 620)
 
     @property
     def og_surface_is_dark(self) -> bool:
@@ -245,7 +245,7 @@ def parse_brand_spec(brand_md_path: Path) -> BrandSpec:
             raise ValueError("mark_png_size_px must be a positive integer")
         mark_png_size_px = int(mp_raw)
 
-    lockup_size_px: tuple[int, int] = (1200, 320)
+    lockup_size_px: tuple[int, int] = (512, 620)
     if "lockup_size_px" in flat:
         lu_dims = _parse_positive_int_list(
             _parse_inline_list(flat["lockup_size_px"]),

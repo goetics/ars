@@ -81,20 +81,20 @@ def test_parse_brand_spec_backward_compatibility_and_optional_optical_sizes(tmp_
     assert spec.optical_sizes_px == ()
     assert spec.mark_png_size_px is None
     assert spec.resolved_mark_png_size_px == (512, 512)
-    assert spec.lockup_size_px == (1200, 320)
+    assert spec.lockup_size_px == (512, 620)
     assert wcag_relative_luminance("#0D1117") < 0.05
     assert wcag_contrast_ratio("#E8E4DA", "#0D1117") >= 12.0
 
     # Optional optical_sizes_px, mark_png_size_px, and lockup_size_px parse cleanly.
     with_opt = SAMPLE_BRAND_MD.replace(
         "readme_mark_width_px: 240",
-        "readme_mark_width_px: 240\noptical_sizes_px: [512, 128, 64, 32, 16]\nmark_png_size_px: 1024\nlockup_size_px: [1200, 320]",
+        "readme_mark_width_px: 240\noptical_sizes_px: [512, 128, 64, 32, 16]\nmark_png_size_px: 1024\nlockup_size_px: [512, 640]",
     )
     brand_path.write_text(with_opt, encoding="utf-8")
     opt_spec = parse_brand_spec(brand_path)
     assert opt_spec.optical_sizes_px == (512, 128, 64, 32, 16)
     assert opt_spec.resolved_mark_png_size_px == (1024, 1024)
-    assert opt_spec.lockup_size_px == (1200, 320)
+    assert opt_spec.lockup_size_px == (512, 640)
 
     dup_opt = SAMPLE_BRAND_MD.replace(
         "readme_mark_width_px: 240",
@@ -165,7 +165,8 @@ def test_verify_assets_bundle_and_binary_png_ico_decoders(tmp_path: Path) -> Non
 
     (assets_dir / "legion-mark-dark.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" '
-        'role="img" aria-label="legion"><path d="M10 10h90v90H10z" fill="#E8E4DA"/></svg>',
+        'role="img" aria-label="legion">'
+        '<path d="M10 10h90v90H10z M30 30h50v50H30z" fill="#E8E4DA" fill-rule="evenodd"/></svg>',
         encoding="utf-8",
     )
     (assets_dir / "legion-mark-dark.png").write_bytes(_minimal_png_bytes(512, 512))
@@ -176,17 +177,18 @@ def test_verify_assets_bundle_and_binary_png_ico_decoders(tmp_path: Path) -> Non
     )
     (assets_dir / "legion-mark-light.png").write_bytes(_minimal_png_bytes(512, 512))
     (assets_dir / "legion-lockup-dark.svg").write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" '
-        'role="img" aria-label="legion"><path d="M10 10h90v90H10z" fill="#E8E4DA"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 620" width="512" height="620" '
+        'role="img" aria-label="legion">'
+        '<path d="M10 10h90v90H10z M30 30h50v50H30z" fill="#E8E4DA" fill-rule="evenodd"/></svg>',
         encoding="utf-8",
     )
-    (assets_dir / "legion-lockup-dark.png").write_bytes(_minimal_png_bytes(1200, 320))
+    (assets_dir / "legion-lockup-dark.png").write_bytes(_minimal_png_bytes(512, 620))
     (assets_dir / "legion-lockup-light.svg").write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" '
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 620" width="512" height="620" '
         'role="img" aria-label="legion"><path d="M10 10h90v90H10z" fill="#1A1918"/></svg>',
         encoding="utf-8",
     )
-    (assets_dir / "legion-lockup-light.png").write_bytes(_minimal_png_bytes(1200, 320))
+    (assets_dir / "legion-lockup-light.png").write_bytes(_minimal_png_bytes(512, 620))
     (assets_dir / "legion-mark-32-dark.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" '
         'role="img" aria-label="legion"><path d="M4 4h24v24H4z" fill="#E8E4DA"/></svg>',
