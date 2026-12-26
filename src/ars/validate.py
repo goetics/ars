@@ -25,6 +25,7 @@ SPEC_DIRECTORIES: tuple[str, ...] = ("blueprints", "patterns", "harnesses", "aud
 ALLOWED_URL_HOSTS: frozenset[str] = frozenset(
     {
         "openrouter.ai",
+        "generativelanguage.googleapis.com",
         "api.typesafe.ai",
         "docs.typesafe.ai",
         "github.com",
@@ -448,7 +449,7 @@ def validate_repository(repo_root: Path, *, require_snapshot: bool = True) -> Va
             warnings.extend(price_changes)
         except (ValueError, TypeError) as err:
             errors.append(f"models/provider_snapshot.json invalid: {err}")
-    elif require_snapshot:
+    elif require_snapshot and not snapshot_path.is_file():
         errors.append("missing models/provider_snapshot.json (run `uv run ars sync-models`)")
 
     skill_links_checked, skill_errors = _check_skill_routing(repo_root)

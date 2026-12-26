@@ -200,3 +200,14 @@ def test_validator_catches_url_credential_ipv6_private_ip_and_token_bypasses(
     ):
         probe.write_text(variant + "\n", encoding="utf-8")
         assert _scan_file_for_leaks(probe, "probe.md"), f"token bypass not caught: {variant!r}"
+
+
+def test_invalid_roles_does_not_report_missing_snapshot_when_present(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    _copy_minimal_repo(repo_root, tmp_path)
+    (tmp_path / "models" / "roles.toml").write_text("schema_version = 999\n", encoding="utf-8")
+    assert (tmp_path / "models" / "provider_snapshot.json").is_file()
+
+    report = validate_repository(tmp_path, require_snapshot=True)
+    assert any("models/roles.toml invalid" in err for err in report.errors)
+    assert not any("missing models/provider_snapshot.json" in err for err in report.errors)

@@ -2,7 +2,7 @@
 # Agents and applications bind to functional role slots, never hardcoded vendor slugs in business logic.
 
 schema_version = 1
-updated_utc = "2026-12-16"
+updated_utc = "2026-12-25"
 default_openrouter_url = "https://openrouter.ai/api/v1"
 
 [openrouter_defaults]
@@ -10,10 +10,36 @@ require_parameters = true
 data_collection = "deny"
 include_usage = true
 
+[gemini_transport]
+default_policy = "google_direct_then_openrouter"
+routing_mode_env = "GEMINI_API_ROUTING_MODE"
+allowed_routing_modes = ["direct_first", "direct_only", "openrouter_only"]
+default_routing_mode = "direct_first"
+direct_api_url = "https://generativelanguage.googleapis.com/v1beta"
+direct_decisions_url = "https://generativelanguage.googleapis.com/v1beta/decisions"
+direct_api_key_envs = ["GEMINI_API_KEY", "GOOGLE_API_KEY"]
+strip_google_prefix_for_direct = true
+failover_url = "https://openrouter.ai/api/v1"
+failover_api_key_envs = ["LEGION_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"]
+failover_on = [
+    "missing_google_api_key",
+    "http_402",
+    "http_429",
+    "RESOURCE_EXHAUSTED",
+    "http_5xx",
+    "timeout",
+    "transport_error",
+    "http_404_not_offered",
+]
+never_failover_on = ["http_400", "http_401", "http_403", "schema_error", "local_only"]
+telemetry_surfaces = ["agy_harness", "google_direct", "openrouter_fallback"]
+
 [roles.bulk_structured_etl]
 primary = "deepseek/deepseek-v4.1-flash-1214"
 fallback = "google/gemini-3.8-flash"
 surface = "openrouter_chat"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = false
 effort = "medium"
 max_tokens = 32000
 require_parameters = true
@@ -55,6 +81,36 @@ ideamachine cost()). Rejects temperature overrides; under ZDR, route through Ope
 provider.zdr=true and max_price=[4.0, 20.0].
 """
 
+[roles.legion_decision_client]
+primary = "google/gemini-decision-2"
+direct_model = "gemini-decision-2"
+direct_endpoint = "https://generativelanguage.googleapis.com/v1beta/decisions"
+fallback_semantics = "none"
+surface = "google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = false
+effort = "low"
+require_parameters = false
+forbid_temperature = true
+cold_context_required = false
+expected_input_cost_per_1m_usd = 0.10
+expected_output_cost_per_1m_usd = 0.0
+required_input_modalities = ["text", "image", "audio", "video", "file"]
+required_output_modalities = ["decisions"]
+required_parameters = []
+notes = """
+Default Legion System One decision engine (ADR-DECISION-001: GEMINI-ONLY baseline; verified snapshot
+google/gemini-decision-2-20261215, $0.10/1M input, $0 output, 262K context, no implicit caching).
+Invoke via `legion decide` / `legion calibrate` or `legion.decisions.FailoverDecisionClient`: calls
+Google's direct `POST https://generativelanguage.googleapis.com/v1beta/decisions` (`GEMINI_API_KEY`,
+fallback `GOOGLE_API_KEY`, model `gemini-decision-2`) first and fails over to OpenRouter
+`POST /api/v1/decisions` (`provider.data_collection="deny"`) ONLY on missing Google key, 402/429/
+RESOURCE_EXHAUSTED, 5xx/timeout/transport error, or 404 (controlled by `GEMINI_API_ROUTING_MODE`).
+Hard-rejects sensitivity="local_only", enforces (route_id, question_prompt_hash, model_version_id)
+calibration lockfiles (ECE <= 0.05, N >= 100), logs provider_surface + failover_reason, and forbids
+silent fallback to generative LLMs.
+"""
+
 [roles.calibrated_atomic_screener]
 primary = "jev-1.14.0"
 pinned_direct_slug = "jev-1.14.0"
@@ -82,6 +138,8 @@ pre-judge edge screen removing 41-50% of pairs in B8 — failed held-out bar 1/2
 primary = "openai/gpt-6.1-terra"
 fallback = "google/gemini-4-neon"
 surface = "openrouter_chat"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = false
 effort = "low"
 max_tokens = 32000
 require_parameters = true
@@ -121,7 +179,9 @@ trials against openai/gpt-6.1-terra in ideamachine at under half the token cost.
 [roles.image_gen_assets]
 primary = "google/gemini-nano-banana-3"
 fallback = "google/gemini-nano-banana-2.1"
-surface = "openrouter_or_subagent"
+surface = "google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = false
 effort = "medium"
 require_parameters = false
 forbid_temperature = false
@@ -143,7 +203,9 @@ primary = "google/gemini-4-carbon"
 fallback = "google/gemini-4-neon"
 harness_alias = "gemini-4-carbon"
 fallback_harness_alias = "gemini-4-neon"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 effort = "high"
 require_parameters = true
 forbid_temperature = false
@@ -164,7 +226,9 @@ primary = "google/gemini-4-carbon"
 fallback = "anthropic/claude-opus-5.5"
 harness_alias = "gemini-4-carbon"
 fallback_harness_alias = "claude-opus-5-5"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 effort = "xhigh"
 require_parameters = true
 forbid_temperature = true
@@ -187,7 +251,9 @@ primary = "google/gemini-4-neon"
 fallback = "google/gemini-4-hydrogen"
 harness_alias = "gemini-4-neon"
 fallback_harness_alias = "gemini-4-hydrogen"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 effort = "medium"
 require_parameters = true
 forbid_temperature = false
@@ -253,7 +319,9 @@ primary = "google/gemini-4-neon"
 fallback = "openai/gpt-6.2-sol"
 harness_alias = "Gemini Neon (Medium)"
 fallback_harness_alias = "gpt-6.2-sol"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 effort = "medium"
 require_parameters = true
 forbid_temperature = true
@@ -276,7 +344,9 @@ primary = "google/gemini-4-carbon"
 fallback = "openai/gpt-6.3-astra"
 harness_alias = "Gemini Carbon (High)"
 fallback_harness_alias = "gpt-6.3-astra"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 effort = "high"
 require_parameters = true
 forbid_temperature = true
@@ -321,7 +391,9 @@ fallback = "google/gemini-4-hydrogen"
 smoke_test_slug = "openai/gpt-6-luna"
 harness_alias = "Gemini Helium (Medium)"
 fallback_harness_alias = "Gemini Hydrogen (Medium)"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 egress_class = "internal_network"
 effort = "medium"
 require_parameters = true
@@ -343,7 +415,9 @@ primary = "openai/gpt-6-luna"
 fallback = "google/gemini-4-hydrogen"
 harness_alias = "Gemini Hydrogen (Medium)"
 fallback_harness_alias = "Gemini Helium (Low)"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 egress_class = "internal_network"
 effort = "medium"
 require_parameters = true
@@ -365,7 +439,9 @@ primary = "openai/gpt-6.2-sol"
 fallback = "google/gemini-4-hydrogen"
 harness_alias = "Gemini Helium (Medium)"
 fallback_harness_alias = "gpt-6.2-sol"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 effort = "medium"
 require_parameters = true
 forbid_temperature = true
@@ -388,7 +464,9 @@ primary = "openai/gpt-6.2-sol"
 fallback = "google/gemini-4-carbon"
 harness_alias = "Gemini Neon (Medium)"
 fallback_harness_alias = "gpt-6.2-sol"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 effort = "medium"
 require_parameters = true
 forbid_temperature = true
@@ -412,7 +490,9 @@ primary = "openai/gpt-6.3-astra"
 fallback = "google/gemini-4-carbon"
 harness_alias = "Gemini Carbon (High)"
 fallback_harness_alias = "gpt-6.3-astra"
-surface = "harness_and_openrouter"
+surface = "harness_and_google_direct_then_openrouter"
+gemini_transport = "google_direct_then_openrouter"
+agy_harness_first = true
 effort = "xhigh"
 require_parameters = true
 forbid_temperature = true

@@ -22,6 +22,8 @@ class RoleSurface(StrEnum):
     OPENROUTER_SYSTEMONE = "openrouter_systemone"
     OPENROUTER_OR_SUBAGENT = "openrouter_or_subagent"
     HARNESS_AND_OPENROUTER = "harness_and_openrouter"
+    GOOGLE_DIRECT_THEN_OPENROUTER = "google_direct_then_openrouter"
+    HARNESS_AND_GOOGLE_DIRECT_THEN_OPENROUTER = "harness_and_google_direct_then_openrouter"
     CLI_AND_HARNESS = "cli_and_harness"
     LOCAL_OR_INTERNAL = "local_or_internal"
 
@@ -35,10 +37,34 @@ class EgressClass(StrEnum):
 VALID_EFFORTS: frozenset[str] = frozenset({"low", "medium", "high", "xhigh"})
 
 ROLES_ROOT_KEYS: frozenset[str] = frozenset(
-    {"schema_version", "updated_utc", "default_openrouter_url", "openrouter_defaults", "roles"}
+    {
+        "schema_version",
+        "updated_utc",
+        "default_openrouter_url",
+        "openrouter_defaults",
+        "gemini_transport",
+        "roles",
+    }
 )
 OPENROUTER_DEFAULTS_KEYS: frozenset[str] = frozenset(
     {"require_parameters", "data_collection", "include_usage"}
+)
+GEMINI_TRANSPORT_KEYS: frozenset[str] = frozenset(
+    {
+        "default_policy",
+        "routing_mode_env",
+        "allowed_routing_modes",
+        "default_routing_mode",
+        "direct_api_url",
+        "direct_decisions_url",
+        "direct_api_key_envs",
+        "strip_google_prefix_for_direct",
+        "failover_url",
+        "failover_api_key_envs",
+        "failover_on",
+        "never_failover_on",
+        "telemetry_surfaces",
+    }
 )
 ROLE_SPEC_KEYS: frozenset[str] = frozenset(
     {
@@ -46,6 +72,10 @@ ROLE_SPEC_KEYS: frozenset[str] = frozenset(
         "fallback",
         "fallback_semantics",
         "surface",
+        "gemini_transport",
+        "agy_harness_first",
+        "direct_model",
+        "direct_endpoint",
         "egress_class",
         "effort",
         "require_parameters",
@@ -109,6 +139,27 @@ class RoleSpec:
     forbid_ocr_and_judgment: bool = False
     cross_family_preferred: bool = False
     cross_family_of: tuple[str, ...] = ()
+    gemini_transport: str | None = None
+    agy_harness_first: bool | None = None
+    direct_model: str | None = None
+    direct_endpoint: str | None = None
+
+
+@dataclass(frozen=True)
+class GeminiTransportConfig:
+    default_policy: str
+    routing_mode_env: str
+    allowed_routing_modes: tuple[str, ...]
+    default_routing_mode: str
+    direct_api_url: str
+    direct_decisions_url: str
+    direct_api_key_envs: tuple[str, ...]
+    strip_google_prefix_for_direct: bool
+    failover_url: str
+    failover_api_key_envs: tuple[str, ...]
+    failover_on: tuple[str, ...]
+    never_failover_on: tuple[str, ...]
+    telemetry_surfaces: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -120,6 +171,7 @@ class RolesConfig:
     data_collection_default: str
     include_usage_default: bool
     roles: dict[str, RoleSpec]
+    gemini_transport: GeminiTransportConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -290,6 +342,37 @@ def load_roles_config(path: Path) -> RolesConfig:
         raise ValueError(f"openrouter_defaults.data_collection must be 'deny', got {data_coll_default!r}")
     include_usage_default = _require_bool(defaults, "include_usage", "openrouter_defaults", default=True)
 
+    gemini_transport_cfg: GeminiTransportConfig | None = None
+    if "gemini_transport" in raw:
+        gt_raw = raw["gemini_transport"]
+        if not isinstance(gt_raw, dict):
+            raise TypeError("roles.toml [gemini_transport] must be a TOML table")
+        _reject_unknown_keys(gt_raw, GEMINI_TRANSPORT_KEYS, "gemini_transport")
+        allowed_modes = _require_str_tuple(gt_raw, "allowed_routing_modes", "gemini_transport")
+        default_mode = _require_str(gt_raw, "default_routing_mode", "gemini_transport")
+        if default_mode not in allowed_modes:
+            raise ValueError(
+                f"gemini_transport.default_routing_mode ({default_mode!r}) must be in "
+                f"allowed_routing_modes ({list(allowed_modes)!r})"
+            )
+        gemini_transport_cfg = GeminiTransportConfig(
+            default_policy=_require_str(gt_raw, "default_policy", "gemini_transport"),
+            routing_mode_env=_require_str(gt_raw, "routing_mode_env", "gemini_transport"),
+            allowed_routing_modes=allowed_modes,
+            default_routing_mode=default_mode,
+            direct_api_url=_require_str(gt_raw, "direct_api_url", "gemini_transport"),
+            direct_decisions_url=_require_str(gt_raw, "direct_decisions_url", "gemini_transport"),
+            direct_api_key_envs=_require_str_tuple(gt_raw, "direct_api_key_envs", "gemini_transport"),
+            strip_google_prefix_for_direct=_require_bool(
+                gt_raw, "strip_google_prefix_for_direct", "gemini_transport"
+            ),
+            failover_url=_require_str(gt_raw, "failover_url", "gemini_transport"),
+            failover_api_key_envs=_require_str_tuple(gt_raw, "failover_api_key_envs", "gemini_transport"),
+            failover_on=_require_str_tuple(gt_raw, "failover_on", "gemini_transport"),
+            never_failover_on=_require_str_tuple(gt_raw, "never_failover_on", "gemini_transport"),
+            telemetry_surfaces=_require_str_tuple(gt_raw, "telemetry_surfaces", "gemini_transport"),
+        )
+
     roles_table = raw.get("roles")
     if not isinstance(roles_table, dict) or not roles_table:
         raise ValueError("roles.toml [roles] table must define at least one role")
@@ -324,6 +407,9 @@ def load_roles_config(path: Path) -> RolesConfig:
             isinstance(max_tokens_raw, bool) or not isinstance(max_tokens_raw, int) or max_tokens_raw <= 0
         ):
             raise ValueError(f"{ctx}.max_tokens must be a positive integer, got {max_tokens_raw!r}")
+        agy_harness_raw = entry.get("agy_harness_first")
+        if agy_harness_raw is not None and not isinstance(agy_harness_raw, bool):
+            raise TypeError(f"{ctx}.agy_harness_first must be a bool, got {type(agy_harness_raw).__name__}")
         roles[role_name] = RoleSpec(
             name=role_name,
             primary=_require_str(entry, "primary", ctx),
@@ -354,6 +440,10 @@ def load_roles_config(path: Path) -> RolesConfig:
             forbid_ocr_and_judgment=_require_bool(entry, "forbid_ocr_and_judgment", ctx, default=False),
             cross_family_preferred=_require_bool(entry, "cross_family_preferred", ctx, default=False),
             cross_family_of=_optional_str_tuple(entry, "cross_family_of", ctx),
+            gemini_transport=_optional_str(entry, "gemini_transport", ctx),
+            agy_harness_first=agy_harness_raw,
+            direct_model=_optional_str(entry, "direct_model", ctx),
+            direct_endpoint=_optional_str(entry, "direct_endpoint", ctx),
         )
 
     return RolesConfig(
@@ -364,6 +454,7 @@ def load_roles_config(path: Path) -> RolesConfig:
         data_collection_default=data_coll_default,
         include_usage_default=include_usage_default,
         roles=roles,
+        gemini_transport=gemini_transport_cfg,
     )
 
 
@@ -627,6 +718,18 @@ def verify_roles_against_snapshot(
                 continue
             rec = snapshot.models.get(slug)
             if rec is None:
+                if (
+                    role.surface
+                    in {
+                        RoleSurface.OPENROUTER_SYSTEMONE,
+                        RoleSurface.GOOGLE_DIRECT_THEN_OPENROUTER,
+                    }
+                    and "decisions" in role.required_output_modalities
+                ):
+                    # OpenRouter /api/v1/models omits output_modalities=["decisions"] models
+                    # (verified live: google/gemini-decision-2 is served via /api/v1/decisions
+                    # and /api/v1/models/<slug>/endpoints).
+                    continue
                 errors.append(
                     f"roles.{role.name}.{slot_label} slug {slug!r} does not exist in OpenRouter catalog"
                 )
