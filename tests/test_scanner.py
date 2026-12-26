@@ -175,3 +175,30 @@ def test_scanner_handles_multiline_strings_raw_strings_yaml_and_extended_filetyp
     with pytest.raises(SystemExit) as exc:
         main(["--repo-root", str(repo_root), "scan-repo", str(root), "--fail-on-drift"])
     assert exc.value.code == 1
+
+
+def test_scanner_catches_unguarded_second_openrouter_call_in_same_file(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    roles_cfg = load_roles_config(repo_root / "models" / "roles.toml")
+    banlist_cfg = load_banlist_config(repo_root / "models" / "banlist.toml")
+
+    root = tmp_path / "multi_repo"
+    src_dir = root / "src"
+    src_dir.mkdir(parents=True)
+    (src_dir / "multi_client.py").write_text(
+        'OPENROUTER_URL = "https://openrouter.ai/api/v1"\n'
+        "\n"
+        "def guarded_call(client):\n"
+        '    payload = {"provider": {"require_parameters": True, "data_collection": "deny"}}\n'
+        '    return client.post(f"{OPENROUTER_URL}/chat/completions", json=payload)\n'
+        "\n"
+        "def unguarded_call(client):\n"
+        '    payload = {"model": "openai/gpt-6.2-sol", "messages": []}\n'
+        '    return client.post(f"{OPENROUTER_URL}/chat/completions", json=payload)\n',
+        encoding="utf-8",
+    )
+    res = scan_repository(root, roles_cfg, banlist_cfg)
+    assert len(res.parameter_findings) == 2
+    assert {f.line_number for f in res.parameter_findings} == {9}
+    assert any("require_parameters" in f.issue for f in res.parameter_findings)
+    assert any("data_collection" in f.issue for f in res.parameter_findings)

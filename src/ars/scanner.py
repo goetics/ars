@@ -94,6 +94,73 @@ REQUIRE_PARAMS_ACTIVE_RE = re.compile(
     r"""["']?require_parameters["']?\s*[:=]\s*(?!(?:False|false|0|None|null)\b)\S"""
 )
 DATA_COLLECTION_DENY_RE = re.compile(r"""["']?data_collection["']?\s*[:=]\s*["']deny["']""")
+FUNC_DECL_RE = re.compile(
+    r"^\s*(?:async\s+def\s+|def\s+|func\s+|(?:pub\s+)?(?:async\s+)?fn\s+|(?:export\s+)?(?:async\s+)?function\s+)"
+)
+CLASS_OR_FUNC_DECL_RE = re.compile(
+    r"^\s*(?:class\s+|async\s+def\s+|def\s+|func\s+|(?:pub\s+)?(?:async\s+)?fn\s+|(?:export\s+)?(?:async\s+)?function\s+)"
+)
+
+
+def _extract_call_site_context(
+    active_lines: list[str],
+    call_lines: list[int],
+    call_pos: int,
+) -> str:
+    """Return the scoped code context for a single /chat/completions call site.
+
+    Single-call files inspect the entire active file so module-level helpers work seamlessly.
+    Multi-call files scope each call site to its enclosing function/block (plus top-level preamble
+    above the first declaration) so a guarded call cannot mask an unguarded sibling call.
+    """
+    if len(call_lines) <= 1:
+        return "\n".join(active_lines)
+
+    idx = call_lines[call_pos] - 1
+    first_decl = next(
+        (i for i, line in enumerate(active_lines) if CLASS_OR_FUNC_DECL_RE.match(line)),
+        len(active_lines),
+    )
+
+    prev_call_idx = (call_lines[call_pos - 1] - 1) if call_pos > 0 else -1
+    next_call_idx = (call_lines[call_pos + 1] - 1) if call_pos + 1 < len(call_lines) else len(active_lines)
+
+    start = max(0, idx - 60)
+    found_func_start = False
+    for i in range(idx, start - 1, -1):
+        if FUNC_DECL_RE.match(active_lines[i]):
+            start = i
+            found_func_start = True
+            break
+
+    end = min(len(active_lines), idx + 61)
+    found_func_end = False
+    for i in range(idx + 1, end):
+        if FUNC_DECL_RE.match(active_lines[i]):
+            end = i
+            found_func_end = True
+            break
+
+    # If adjacent calls share the same top-level block (no function boundary between them),
+    # split at the last blank line between calls (or directly after the previous call line).
+    if prev_call_idx >= start and not found_func_start:
+        blank_split = next(
+            (i + 1 for i in range(idx - 1, prev_call_idx, -1) if not active_lines[i].strip()),
+            prev_call_idx + 1,
+        )
+        start = blank_split
+    if next_call_idx < end and not found_func_end:
+        blank_split = next(
+            (i for i in range(idx + 1, next_call_idx) if not active_lines[i].strip()),
+            next_call_idx,
+        )
+        end = blank_split
+
+    parts: list[str] = []
+    if first_decl > 0 and start >= first_decl:
+        parts.extend(active_lines[:first_decl])
+    parts.extend(active_lines[start:end])
+    return "\n".join(parts)
 
 
 class FileScope(StrEnum):
@@ -409,11 +476,14 @@ def scan_repository(
                 repo_mentions_openrouter = True
 
             if scope == FileScope.RUNTIME and suffix in SOURCE_CODE_SUFFIXES:
-                for lineno, raw_active in enumerate(active_lines, 1):
-                    active_code = raw_active.strip()
-                    if active_code and OPENROUTER_CHAT_CALL_RE.search(active_code):
-                        chat_call_files.append((rel_posix, lineno, active_text))
-                        break
+                call_lines = [
+                    lineno
+                    for lineno, raw_active in enumerate(active_lines, 1)
+                    if raw_active.strip() and OPENROUTER_CHAT_CALL_RE.search(raw_active.strip())
+                ]
+                for call_pos, lineno in enumerate(call_lines):
+                    scoped_text = _extract_call_site_context(active_lines, call_lines, call_pos)
+                    chat_call_files.append((rel_posix, lineno, scoped_text))
 
             for lineno, raw_active in enumerate(active_lines, 1):
                 active_line = raw_active.strip()
