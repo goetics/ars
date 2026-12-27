@@ -84,7 +84,7 @@ When a semaphore opens, set `attention` to `{"state": "ready_for_merge|needs_inp
 Delegate all usage logging and analytics to `goetics/legion` (zero-lock append-only JSONL under `$XDG_STATE_HOME/legion/telemetry/{tasks,attempts,quota_snapshots}.jsonl`; DuckDB analytics via `legion report`). Keep `STATE.json` authoritative for repo-local slice progression and never maintain a hand-edited usage ledger:
 
 ```bash
-# Record each worker attempt after `legion exec` (--dispatch-id auto-fills metadata & duration)
+# Record each worker attempt after `legion worker run --dispatch-id <id>` (--dispatch-id auto-fills metadata, tokens, cost & duration)
 legion record --event attempt --dispatch-id <id> \
   --outcome <ACCEPTED|TEST_FAILURE|REVIEW_REJECTION> [--slice <slug>] [--notes <str>] --json
 
@@ -124,11 +124,9 @@ legion report --since 14d [--provider google|openai|all] [--campaign-id <cid>] -
 
 Keep target repositories portable across languages without custom orchestration CLIs:
 
-- **Detached Worktree Runner (`prime-runner`).** Use `run.sh '<Gate G1>'` (`--autonomous --autonomous-max-turns 15 --autonomous-gate`, `RLM_MAX_DEPTH=0`) for `nonsensitive` tasks. Set `WT="$JOB/wt"` and `BASE=$(cat "$JOB/base")`.
-  1. Before `patch.sh`, the orchestrator must inspect the full worker inventory with `git -C "$WT" status --porcelain -uall` and `git -C "$WT" diff --name-status "$BASE"`. Check untracked files, deletions, both sides of renames and mode changes (`git -C "$WT" diff --summary "$BASE"`). Reject anything outside `owned_paths` or touching locked `test_paths`.
-  2. Both destination and worker must satisfy `HEAD == $base` (recorded `$BASE`). If an earlier integration advances HEAD, even for disjoint slices, preserve the worker and evidence, reassess intervening commits and revalidate scope, gates and review on the new base. Never blindly rebase or discard work.
-  3. Pass only approved files to `patch.sh "$JOB" <files...>` and inspect the patch before `git apply --check`. The helper has no assignment or test lock data.
-- **Native Harness Fan-Out (`in_house`):** Use Antigravity `invoke_subagent` / `run_workflow` (`workspace="branch"` or `"share"`, `with_budget`) or Codex isolated worktree sub-sessions when `sensitivity != "nonsensitive"` or `prime-agent` is offline.
+- **Mandatory Unified Worker Runner (`legion worker run`):** Dispatch **every** Legion worker, blind test designer, and cold/adversarial reviewer (`prime`, `codex`, and `agy`, including same-family `agy` -> `agy`) through `legion worker run --provider <prime|codex|agy> --mode <implement|review> --dispatch-id <id> --repo . ... --json`. Do **not** invoke bare `prime-runner` (`run.sh`/`patch.sh`), bare `codex-runner`, or native `invoke_subagent` / `run_workflow` inside a Legion campaign.
+  1. `legion worker run` automatically creates the isolated worktree (`implement`) or read-only review dir (`review`), enforces `owned_paths` / `locked_test_paths` via `legion worktree check`, heartbeats leases, parses structured JSON token/cost usage into `usage.json` and the `dispatches` table, and writes clean output to `report.txt`.
+  2. Extract verified patches via `legion worktree patch --job-dir "$JOB" [--allow-advanced-head] --json`, inspect and apply serially (`git apply "$PATCH"`), rerun `Gate G1`, clean up via `legion worktree clean --job-dir "$JOB"`, and finalize telemetry with `legion record --event attempt --dispatch-id <id> --outcome <...>`.
 - **Deterministic `jq` Checkpoint & `legion report` Rollups (Zero LLM Tokens):**
   ```bash
   # Enforce sensitivity invariant and disjoint slice sets in STATE.json

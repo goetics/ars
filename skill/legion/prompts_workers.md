@@ -1,6 +1,6 @@
 # Legion: Isolated Worker, Blind Test, Review & Integration Prompts
 
-Self-contained prompts for detached Git worktrees (`prime-runner` heredocs, Antigravity subagents, and Codex workers) covering Deliverables 6, 7, 8, 9, and 10. Workers receive zero orchestrator chat transcripts.
+Self-contained prompts for isolated `legion worker run --provider {prime,codex,agy} --dispatch-id <id>` sessions covering Deliverables 6, 7, 8, 9, and 10. Workers receive zero orchestrator chat transcripts.
 
 ## 1. Vertical Slice Implementation Prompt (`legion_prime_worker` / `legion_inhouse_worker`)
 
@@ -73,10 +73,10 @@ Act as an Adversarial Reviewer in a fresh cold context with a different model fa
 ```text
 Execute from the campaign worktree root for completed worker job `$JOB`:
 1. Verify scope, locked tests, protected paths, modes, `meta/exit`, and skip/test-env ratchets, then extract a verified patch:
-   `legion worktree patch --job "$JOB" [--allow-advanced-head] --json`
+   `legion worktree patch --job-dir "$JOB" [--allow-advanced-head] --json`
    (Exit `1` preserves `$JOB/wt` for diagnosis; never bypass policy violations.)
 2. Read the extracted `$PATCH`; apply serially (`git apply "$PATCH"`).
 3. Run `Gate G1` + affected integration/regression tests in the campaign worktree (confirm expected test discovery and zero new skips). If green and cold review is `APPROVE`:
-   - Clean up detached worktree (`legion worktree clean --job "$JOB"`), call `legion record`, write `.state/legion/<cid>/handoffs/NN-<slug>.md`, and atomically update `.state/legion/<cid>/STATE.json`.
+   - Clean up detached worktree (`legion worktree clean --job-dir "$JOB"`), call `legion record --event attempt --dispatch-id <id> --outcome ACCEPTED`, write `.state/legion/<cid>/handoffs/NN-<slug>.md`, and atomically update `.state/legion/<cid>/STATE.json`.
    - If any gate fails post-apply, revert only the applied patch paths (preserving pre-existing edits) and route failure evidence into bounded retry (`<=2`).
 ```
