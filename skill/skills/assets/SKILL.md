@@ -27,8 +27,11 @@ Fail fast unless `BRAND.md` YAML frontmatter satisfies all `schema_version: 1` i
 
 ### A. Pre-Generation Intent Specification (Strict Spec Consistency)
 1. Draft `candidate_count` candidates spanning **genuinely distinct emotional registers, primary silhouettes, and compositional hierarchies** staging `mechanism` under `BRAND.md` Sections 1–3.
-2. **No arbitrary figure/anatomy quotas:** Let composition and small-size negative space govern element count; avoid repetitive mood, forced bilateral symmetry, or ornamental clutter unless required by `BRAND.md`.
-3. **1:1 internal consistency:** Candidate IDs, traits, and props must match across the summary table, detailed prose, and generation prompts (`ars verify-assets --spec <spec.md>`). Keep **Pre-Generation Intent** strictly separated from **Post-Render Observed Output**.
+2. **No arbitrary figure/anatomy quotas:** Avoid repetitive mood or forced bilateral symmetry unless required by `BRAND.md`. Reserve aggressive simplification for `pure_svg` authoring and post-trace optical-size/favicon distillation—never starve `raster_to_vector` master concepts of richness just to pre-optimize for `16–32 px`.
+3. **Raster Prompt Isolation (`raster_to_vector` only):** Keep artistic direction strictly separated from SVG/export engineering rules.
+   - **Send to the image generator:** Positive medium, paper/ink contrast, texture, linework/hatching character, expressive anatomy, dynamic silhouette, emotional register, and concrete action. Let the raster model render rich, committed artwork.
+   - **Never send to the image generator:** Vector/lint/bundle jargon (`flat`, `strictly 1 opaque ink layer`, `fill-opacity`, `viewBox`, `role="img"`, hex codes, `zero gradients`/`shadows`/`halftones`, `hard binary threshold`, `transparent ground`, `no clutter`, or `16 px`/`32 px` legibility). Enforce all of those **after** generation in deterministic thresholding, speck removal, polarity carving, optical-size distillation, and SVG verification.
+4. **1:1 internal consistency:** Candidate IDs, traits, and props must match across the summary table, detailed prose, and generation prompts (`ars verify-assets --spec <spec.md>`). Keep **Pre-Generation Intent** strictly separated from **Post-Render Observed Output**.
 
 ### B. Actual Rendered Multi-Size & Polarity Contact Sheet
 1. Render all candidates onto a scratch/artifact **contact sheet PNG** (never committed to target repo) across every surface in `surfaces.light` and `surfaces.dark`.
