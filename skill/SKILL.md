@@ -1,7 +1,7 @@
 ---
 name: ars
 description: >-
-  Progressive-disclosure routing table, architectural blueprints, extraction/eval patterns,
+  Progressive-disclosure routing table, research methodology, architectural blueprints, extraction/eval patterns,
   harness cache mechanics, cold-context adversarial audits, project logo specs, and the Legion
   multi-agent development workflow. Load whenever selecting LLM slugs, designing harnesses/ETL,
   writing evals/judges, running cold audits, designing logos, or orchestrating Legion builds.
@@ -50,12 +50,13 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Audit extraction pipelines, eval splits, `0 == 0` vacuous tests, silent fallbacks, or judge self-preference | [audits/extraction_and_eval_honesty.md](audits/extraction_and_eval_honesty.md) |
 | Audit egress boundaries, line-preserving secret scrubbing, read-only sandboxes, or `.gitignore` traps | [audits/bounded_security_and_egress.md](audits/bounded_security_and_egress.md) |
 
-## 6. Repo Initialization & Visual Assets
+## 6. Repo Initialization, Visual Assets & Research Methodology
 
 | Current Agent Task | Read Only |
 |---|---|
 | Initialize a new repo across `goetics`, `lowmagic`, or `nathancurry` | [skills/init/SKILL.md](skills/init/SKILL.md) |
 | Produce or audit repo visual assets (`assets/` bundle) from any org `BRAND.md` | [skills/assets/SKILL.md](skills/assets/SKILL.md) |
+| Run evidence-based LLM research, epistemic tagging, disconfirmation, or cold review | [skills/research/SKILL.md](skills/research/SKILL.md) |
 
 ## 7. Autonomous Multi-Agent Development (`legion`)
 
