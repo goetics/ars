@@ -45,7 +45,7 @@ Read ONLY `SPEC.md` lines `<A-B>` and the public contract stubs in `<stub-paths>
 ## 3. Independent Cold-Context Code Review Prompt (`legion_code_reviewer`)
 
 ```text
-Act as an independent cold-context Code Reviewer (`roles.legion_code_reviewer`, cross-family from implementer).
+Act as an independent Code Reviewer (`roles.legion_code_reviewer`). Always review in a fresh cold context without builder history. Require cross-family independence only for `ADVERSARIAL_REVIEW`, `high-assurance` `CODE_REVIEW`, and LLM-judge audits. Prefer it elsewhere. `legion route` does not enforce it for `standard` `CODE_REVIEW`.
 Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), `git diff <base>` across `owned_paths` + `test_paths`, `Gate G1` output, and `OUTPUT_PATH` (`<e.g., .state/legion/<cid>/reviews/NN-<slug>.md or /tmp/reviews/...>`).
 
 1. Challenge both the code and its underlying assumptions:
@@ -60,7 +60,7 @@ Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slic
 ## 4. Cold-Context Adversarial Review Prompt (`legion_adversarial_reviewer`)
 
 ```text
-Act as a cold-context Adversarial Reviewer (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros and `OUTPUT_PATH` `<e.g., .state/legion/<cid>/reviews/NN-<slug>-adversarial.md or /tmp/reviews/...>`). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
+Act as an Adversarial Reviewer in a fresh cold context with a different model family from the builder (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros and `OUTPUT_PATH` `<e.g., .state/legion/<cid>/reviews/NN-<slug>-adversarial.md or /tmp/reviews/...>`). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
 
 1. Attack the milestone/system across: (a) invalid state reachability & invariant bypass, (b) concurrency, cancellation, partial-write & crash recovery, (c) resource exhaustion & latency cliff inputs, (d) secret/egress leakage (`audits/bounded_security_and_egress.md`), and (e) vacuous tests or acceptance-criteria gaming.
 2. Prose opinions ("might race") are insufficient: construct minimal executable counterexamples, failing property seeds, or concrete state-trace proofs, and state the cheapest experiment/fix that eliminates each flaw.
@@ -72,8 +72,8 @@ Act as a cold-context Adversarial Reviewer (`roles.legion_adversarial_reviewer`,
 
 ```text
 Execute from the campaign worktree root for completed worker job `$JOB` (`BASE=$(cat "$JOB/base")`):
-1. Confirm `git rev-parse HEAD` matches `$BASE` and inspect `git -C "$JOB/wt" status --short -uall` + `diff --stat "$BASE"`.
-2. Assert changed paths are a subset of `owned_paths` (zero edits to locked `test_paths`, configs, or untracked artifacts).
+1. Set `WT="$JOB/wt"`. Before `patch.sh`, the orchestrator must inspect the full worker inventory with `git -C "$WT" status --porcelain -uall` and `git -C "$WT" diff --name-status "$BASE"`. Check untracked files, deletions, both sides of renames and mode changes (`git -C "$WT" diff --summary "$BASE"`). Reject anything outside `owned_paths` or touching locked `test_paths`.
+2. Both destination and worker must satisfy `HEAD == $base` (recorded `$BASE`). If an earlier integration advances HEAD, even for disjoint slices, preserve the worker and evidence, reassess intervening commits and revalidate scope, gates and review on the new base. Never blindly rebase or discard work.
 3. Build scoped patch: `bash "$PRIME_RUNNER_SCRIPTS/patch.sh" "$JOB" <exact-approved-owned-paths...>`.
 4. Read `$JOB/review.patch`; run `git apply --check "$JOB/review.patch" && git apply "$JOB/review.patch"`.
 5. Run `Gate G1` + affected integration/regression tests in the campaign worktree. If green and cold review is `APPROVE`:

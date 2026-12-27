@@ -36,7 +36,7 @@ docs/adr/ADR-NNN-*.md                # Committed: immutable ADRs for consequenti
 - Preserve pre-existing uncommitted user changes. Never run `git push`, publish, or deploy without explicit user authorization.
 
 ## Role & Worktree Rules
-- **Orchestrator:** Run inside a campaign worktree (`legion/<cid>`), maintain `.state/legion/<cid>/`, enforce `owned_paths` vs. locked `test_paths`, integrate worker patches serially, log via `legion record`, and signal/close campaign semaphores.
+- **Orchestrator:** Run inside a campaign worktree (`legion/<cid>`), maintain `.state/legion/<cid>/`, enforce `owned_paths` vs. locked `test_paths`, integrate worker patches serially, log via `legion record`, and set or clear `STATE.json.attention`.
 - **Workers:** Stay strictly inside assigned `owned_paths` in your detached worktree. Never modify locked blind tests, weaken assertions, add unapproved dependencies, or commit/push.
 - **Handoffs & Reviews:** Write full reports to `.state/legion/<cid>/reviews/` (or `handoffs/` / `/tmp/reviews/`) and return only the file path, verdict/severity summary, and a thin continuation prompt.
 - **Epistemic Tags:** Label spec/review items `[REQ]`, `[ASSUMPTION]`, `[DECISION: ADR-NNN]`, or `[OPEN]`.
@@ -73,7 +73,7 @@ Keep `STATE.json` atomically updated at the end of every slice:
   "gates": {"g1_fast": "pytest -q && ruff check && mypy --strict src", "g2_milestone": "make check"},
   "attention": null,
   "open_questions": [],
-  "next_executable_action": "Verify slice-02-impl worktree against G1, run cross-family cold review, and integrate.",
+  "next_executable_action": "Verify slice-02-impl worktree against G1, run fresh cold review per assurance tier, and integrate.",
   "updated_utc": "2026-12-22T20:30:00Z"
 }
 ```
@@ -124,13 +124,17 @@ legion report --since 14d [--provider google|openai|all] [--campaign-id <cid>] -
 
 Keep target repositories portable across languages without custom orchestration CLIs:
 
-- **Detached Worktree Runner (`prime-runner`):** Use `run.sh '<Gate G1>'` (`--autonomous --autonomous-max-turns 15 --autonomous-gate`, `RLM_MAX_DEPTH=0`) for `$0` `nonsensitive` tasks and `patch.sh "$JOB" <owned_paths...>` for path-locked patch extraction before `git apply --check`.
+- **Detached Worktree Runner (`prime-runner`).** Use `run.sh '<Gate G1>'` (`--autonomous --autonomous-max-turns 15 --autonomous-gate`, `RLM_MAX_DEPTH=0`) for `nonsensitive` tasks. Set `WT="$JOB/wt"` and `BASE=$(cat "$JOB/base")`.
+  1. Before `patch.sh`, the orchestrator must inspect the full worker inventory with `git -C "$WT" status --porcelain -uall` and `git -C "$WT" diff --name-status "$BASE"`. Check untracked files, deletions, both sides of renames and mode changes (`git -C "$WT" diff --summary "$BASE"`). Reject anything outside `owned_paths` or touching locked `test_paths`.
+  2. Both destination and worker must satisfy `HEAD == $base` (recorded `$BASE`). If an earlier integration advances HEAD, even for disjoint slices, preserve the worker and evidence, reassess intervening commits and revalidate scope, gates and review on the new base. Never blindly rebase or discard work.
+  3. Pass only approved files to `patch.sh "$JOB" <files...>` and inspect the patch before `git apply --check`. The helper has no assignment or test lock data.
 - **Native Harness Fan-Out (`in_house`):** Use Antigravity `invoke_subagent` / `run_workflow` (`workspace="branch"` or `"share"`, `with_budget`) or Codex isolated worktree sub-sessions when `sensitivity != "nonsensitive"` or `prime-agent` is offline.
 - **Deterministic `jq` Checkpoint & `legion report` Rollups (Zero LLM Tokens):**
   ```bash
   # Enforce sensitivity invariant and disjoint slice sets in STATE.json
   jq -e '(.prime_allowed == (.sensitivity == "nonsensitive")) and ((.completed_slices - (.completed_slices - .pending_slices)) | length == 0)' .state/legion/<cid>/STATE.json
 
-  # Check open campaign semaphores and 14-day telemetry rollups
-  legion campaign inbox --short && legion report --since 14d --json
+  # Inspect attention in this campaign worktree and report 14-day telemetry
+  jq .attention .state/legion/<cid>/STATE.json
+  legion report --since 14d --json
   ```

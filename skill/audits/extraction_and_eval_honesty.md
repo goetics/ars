@@ -14,7 +14,7 @@ Distilled from `im-evals` (`reviews/review3/teardown*.md`, `reviews/reviewer2/pa
 
 ## Gate 2 — Silent Fallbacks, Sub-Provider Drift & Truncation Masking
 
-- [ ] **OpenRouter Parameter & Modality Guards:** Every OpenRouter `/chat/completions` client sends `provider.data_collection = "deny"` and `usage.include = true`, sends `provider.require_parameters = true` whenever `response_format` is set (dropped only on an explicit schema-in-prompt fallback), avoids schema-less `:batch` or `gemini-nano-banana-*` image-gen slugs, and omits `temperature` on reasoning models (`claude-opus-5.5`, `gpt-6.1-terra`, `gpt-6.2-sol`).
+- [ ] **Parameter and modality guards.** Check outgoing requests against the [request boundaries](../patterns/structured_extraction.md#request-boundaries), including Gemini failover and `/decisions`. For structured chat, reject schema-less `:batch` variants and `gemini-nano-banana-*` image generators. Omit `temperature` on reasoning models (`claude-opus-5.5`, `gpt-6.1-terra`, `gpt-6.2-sol`).
 - [ ] **Reasoning Budget & Body-Error Checks:** OpenRouter `max_tokens` leaves headroom for thinking (`>= 32000` for medium-effort extraction) and inspects `HTTP 200` JSON bodies lacking `"choices"` for upstream `5xx/429` provider failures.
 - [ ] **No Silent Field or Paid-Retry Swallowing:** Flag code that silently substitutes an empty synthesized `statement` with `gist` (unless documented and counted), clamps invalid numbers via `max(1.0, x)` instead of raising `ValueError`, or retries failed JSON responses without accumulating `spent += usage.cost` (`err.cost_usd`) against budget caps.
 
