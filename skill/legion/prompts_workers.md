@@ -18,11 +18,11 @@ SCOPE & FILE OWNERSHIP:
 
 ACCEPTANCE CRITERIA & CONSTRAINTS:
 1. Satisfy all behavioral contracts and invariants above with strong typing, explicit error propagation, and bounded resource usage. Avoid speculative abstractions or extra dependencies.
-2. Stay inside this worktree. Do NOT delegate (`RLM_MAX_DEPTH=0`), commit, push, reset, or alter locked tests. If a locked blind test contradicts `SPEC.md`, leave the test untouched and report the exact conflict with `SPEC.md` line evidence.
+2. Stay inside this worktree. Do NOT delegate (`RLM_MAX_DEPTH=0`), commit, push, reset, or alter locked tests. If a locked blind test contradicts `SPEC.md`, leave the test untouched and return `STATUS: CONFLICT` with exact `SPEC.md` line evidence (does not count as a retry strike).
 3. Run fast verification `Gate G1`: `<gate-command>` until it exits 0 and `git diff --check` is clean.
 
 RETURN REPORT (<400 tokens):
-- `STATUS`: `SUCCESS | PARTIAL | FAILED | BLOCKED`
+- `STATUS`: `SUCCESS | PARTIAL | FAILED | BLOCKED | CONFLICT`
 - `FILES_CHANGED`: exact repo-relative modified/added/deleted paths
 - `GATE_G1`: exact command run, pass/fail summary, and runtime
 - `GAPS_OR_CONFLICTS`: remaining issues or spec-vs-test discrepancies (or `none`)
@@ -38,8 +38,8 @@ Read ONLY `SPEC.md` lines `<A-B>` and the public contract stubs in `<stub-paths>
    - Core `[REQ]` postconditions, state-machine transitions, and domain invariants.
    - Boundary/edge inputs (empty, max-bound, malformed, idempotency, ordering) and typed error cases.
    - Property-based or deterministic simulator invariants where `assurance_tier` is `standard` or `high-assurance`.
-2. ANTI-SLOP RULES: Do not assert exact prose substrings on human error messages (check typed error codes/variants); do not mirror implementation formulas; do not mock internal functions (use in-memory `Protocol`/trait fakes at I/O edges only); ensure every test fails meaningfully against the `todo!()`/`NotImplementedError` stub (`0 == 0` vacuous passes forbidden).
-3. Verify test syntax, strict typechecking, and clean failure against the stub before returning changed `<test_paths>`.
+2. ANTI-SLOP RULES: Do not assert exact prose substrings on human error messages (check typed error codes/variants); do not mirror implementation formulas; do not mock internal functions (use in-memory `Protocol`/trait fakes at I/O edges only); avoid vacuous assertions (`assert res is not None`, `0 == 0`).
+3. Verify test syntax, strict typechecking, and discriminating behavior before returning `<test_paths>`: in `standard`, verify at least one plausible-wrong implementation reaches and fails the primary invariant assertion; in `high-assurance`, verify both a positive control and a plausible-wrong negative control per new invariant (failing solely on `NotImplementedError` checks wiring only).
 ```
 
 ## 3. Independent Cold-Context Code Review Prompt (`legion_code_reviewer`)
@@ -71,12 +71,12 @@ Act as an Adversarial Reviewer in a fresh cold context with a different model fa
 ## 5. Serial Integration & Verification Protocol (`legion_orchestrator`)
 
 ```text
-Execute from the campaign worktree root for completed worker job `$JOB` (`BASE=$(cat "$JOB/base")`):
-1. Set `WT="$JOB/wt"`. Before `patch.sh`, the orchestrator must inspect the full worker inventory with `git -C "$WT" status --porcelain -uall` and `git -C "$WT" diff --name-status "$BASE"`. Check untracked files, deletions, both sides of renames and mode changes (`git -C "$WT" diff --summary "$BASE"`). Reject anything outside `owned_paths` or touching locked `test_paths`.
-2. Both destination and worker must satisfy `HEAD == $base` (recorded `$BASE`). If an earlier integration advances HEAD, even for disjoint slices, preserve the worker and evidence, reassess intervening commits and revalidate scope, gates and review on the new base. Never blindly rebase or discard work.
-3. Build scoped patch: `bash "$PRIME_RUNNER_SCRIPTS/patch.sh" "$JOB" <exact-approved-owned-paths...>`.
-4. Read `$JOB/review.patch`; run `git apply --check "$JOB/review.patch" && git apply "$JOB/review.patch"`.
-5. Run `Gate G1` + affected integration/regression tests in the campaign worktree. If green and cold review is `APPROVE`:
-   - Remove detached worker worktree (`git worktree remove --force "$JOB/wt"`), call `legion record`, write `.state/legion/<cid>/handoffs/NN-<slug>.md`, and atomically update `.state/legion/<cid>/STATE.json`.
-   - If any gate fails post-apply, revert only the applied patchPaths (preserving pre-existing edits) and route failure evidence into bounded retry (`<=2`).
+Execute from the campaign worktree root for completed worker job `$JOB`:
+1. Verify scope, locked tests, protected paths, modes, `meta/exit`, and skip/test-env ratchets, then extract a verified patch:
+   `legion worktree patch --job "$JOB" [--allow-advanced-head] --json`
+   (Exit `1` preserves `$JOB/wt` for diagnosis; never bypass policy violations.)
+2. Read the extracted `$PATCH`; apply serially (`git apply "$PATCH"`).
+3. Run `Gate G1` + affected integration/regression tests in the campaign worktree (confirm expected test discovery and zero new skips). If green and cold review is `APPROVE`:
+   - Clean up detached worktree (`legion worktree clean --job "$JOB"`), call `legion record`, write `.state/legion/<cid>/handoffs/NN-<slug>.md`, and atomically update `.state/legion/<cid>/STATE.json`.
+   - If any gate fails post-apply, revert only the applied patch paths (preserving pre-existing edits) and route failure evidence into bounded retry (`<=2`).
 ```
