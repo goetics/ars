@@ -6,7 +6,7 @@ Reusable, project-agnostic framework for unattended software delivery across Ant
 
 Naive multi-agent pipelines fail via delegation bloat, context drift, and test deadlocks. Legion enforces four structural simplifications:
 
-1. **Decouple Logical Roles from Per-Slice Sessions:** Running 8 separate agent sessions on an 80-line slice burns `4–6x` the code's token cost, destroys prefix KV-caches (`harnesses/cache_and_effort.md`), and induces reviewer nitpick churn. Legion keeps **8 distinct logical responsibilities** but scales active invocations per slice via three assurance tiers (`lightweight`, `standard`, `high-assurance`).
+1. **Decouple Logical Roles from Per-Slice Sessions:** Each fresh session repeats context prefill. Changing the shared prefix can invalidate the KV-cache (`harnesses/cache_and_effort.md`), and redundant reviews can create reviewer churn. Legion keeps **8 distinct logical responsibilities** but scales active invocations per slice via three assurance tiers (`lightweight`, `standard`, `high-assurance`).
 2. **Collapse 16-File Doc Sprawl into a Gitignored Campaign Dir:** Separate root `INVARIANTS.md`, `CONCURRENCY.md`, `ERROR-HANDLING.md`, `TESTING.md`, `DEPENDENCIES.md`, and prose `USAGE.md` drift out of sync and cause merge conflicts across parallel projects. Legion consolidates campaign truth under gitignored `/.state/legion/<cid>/` (`SPEC.md`, `PLAN.md`, `STATE.json`, `handoffs/`, `reviews/`) and delegates token/cost telemetry to `legion record` (`legion/state_and_templates.md`). Only durable repo artifacts (`AGENTS.md`, `docs/adr/`, code, tests) commit to git.
 3. **Contract-Stub First Solves Blind-Test Compilation Deadlocks:** Pure blind tests written before public signatures exist fail on import/symbol mismatches, tempting implementers to rewrite tests. Legion commits minimal **public contract stubs** (`todo!()` / `NotImplementedError`) first so Blind Test Designer and Implementer compile against identical types without seeing each other's logic.
 4. **Orchestrator scope checks.** The orchestrator enforces file ownership and test locks. Verify both before selecting files for extraction.
@@ -30,7 +30,7 @@ Before Slice 01 begins, `/.state/legion/<cid>/SPEC.md` must be finalized and mus
 - **Required `SPEC.md` Sections:** *(1)* Functional & nonfunctional requirements, *(2)* Module boundaries & dependency rules, *(3)* Explicit domain invariants & state transitions, *(4)* Public interface contracts & error-propagation semantics, *(5)* Concurrency/ordering model, *(6)* Latency, memory, and resource ceilings, *(7)* Failure isolation & recovery behavior, *(8)* Objective acceptance criteria.
 - **Correctness-First Engineering:** Make invalid states unrepresentable via algebraic types/enums and explicit state machines; bound every queue, retry, cache, and timeout; propagate typed errors with context; ensure deterministic clock/RNG injection for replay; emit structured logs/metrics at boundaries.
 - **Pragmatic Stack Selection:** Choose languages/frameworks from actual latency, distribution, and ecosystem constraints. Prefer Rust (`#![forbid(unsafe_code)]` at core) for privileged daemons, wire parsers, and high-concurrency engines where ownership prevents entire bug classes; do not impose Rust on glue scripts, data ETL, or ecosystems better served by Python, Go, or TypeScript.
-- **Anti-Drift & ADR Gate:** Ban speculative abstractions, single-implementation wrapper traits, and unapproved dependencies. Any change altering `SPEC.md` invariants, public contracts, or dependencies requires a concise `docs/adr/ADR-NNN-<slug>.md` approved before code lands.
+- **Anti-Drift & ADR Gate:** Apply the decision-hiding test. Require every abstraction or wrapper to name the concrete change, trust boundary, or compatibility contract it isolates. A single consumer can justify an authority or compatibility adapter. Two similar callers may legitimately diverge. Ban unapproved dependencies. Any change altering `SPEC.md` invariants, public contracts, or dependencies requires a concise `docs/adr/ADR-NNN-<slug>.md` approved before code lands.
 
 ## 4. Autonomous Vertical-Slice Loop & Retry Policy
 
@@ -38,7 +38,7 @@ Before Slice 01 begins, `/.state/legion/<cid>/SPEC.md` must be finalized and mus
 flowchart LR
   S["1. Scope & Stub<br/>PLAN.md + public types"] --> T["2. Blind Tests<br/>Locked test_paths"]
   T --> W["3. Worktree Impl<br/>PRIME ($0) or In-House"]
-  W --> G1["4. Fast Gate G1<br/>fmt/lint/type/test <30s"]
+  W --> G1["4. Fast Gate G1<br/>fmt/lint/type/test (local target ≤30s)"]
   G1 --> R["5. Cold Review<br/>Inspect evidence and diff"]
   R --> I["6. Serial Integration<br/>legion worktree patch + regressions"]
   I --> C["7. Checkpoint<br/>STATE.json + handoff + next"]
@@ -50,7 +50,7 @@ flowchart LR
 2. **Parallel Worktree Rule:** Multiple **campaigns** may run concurrently in sibling campaign worktrees when their declared path scopes are disjoint (serialized at merge time onto `main`). Within a campaign, default to serial slices; dispatch `>=2` **slices** concurrently only when dependencies are satisfied and `owned_paths` + `test_paths` are strictly disjoint, integrating serially with `legion worktree patch --allow-advanced-head` after confirming disjointness, `git apply --check`, full destination `G1`, and cold review against intervening commits.
    - Enforce scope, locked tests, protected config files, disallowed modes (symlinks/submodules), and skip/test-env ratchets deterministically via `legion worktree check` / `legion worktree patch` (or `legion worker run`, which runs `check_worktree` automatically and preserves the worktree on policy violation, exit `1`).
    - Treat worker-reported `STATUS: CONFLICT` (locked test contradicting `SPEC.md`) as a non-strike escalation to the orchestrator/spec owner; commit approved test updates separately from implementation.
-3. **Bounded Retries & Anti-Loop Escalation:** Allow at most **`2` corrective runs** per worker assignment (each in a fresh worktree or clean context with failure evidence). On **Strike 2**, halt worker retries and escalate to `legion_architect` (`Carbon` / `Astra`) for root-cause analysis and a design/slice pivot. On **Strike 3**, mark the slice `blocked` in `STATE.json`, set `attention.state` to `blocked` if no unblocked slices remain, continue independent unblocked slices, and never enter unbounded self-repair loops.
+3. **Bounded Retries & Anti-Loop Escalation:** Strike 1 is the first failure attributable to the candidate. Allow one correction in a fresh worktree or clean context with failure evidence. If that correction fails for a candidate defect (Strike 2), halt retries and escalate to `legion_architect` for root-cause analysis. Allow one more candidate only after documenting a change of hypothesis or scope. If that candidate fails (Strike 3), mark the slice `blocked` in `STATE.json` and continue independent unblocked slices. Set `attention.state` to `blocked` if none remain. Infrastructure and tool failures incur no candidate strikes. Charge both kinds of failure against the elapsed time budget.
 4. **Human Interrupt Threshold & Chat Burn Summary:** Never pause for routine progress checks. Stop and set `attention` **only** on `ready_for_merge`, `blocked`, or an `[OPEN]` decision (`needs_input`) with irreversible legal, security, billing, destructive-migration, public-API, or external `git push`/deploy consequences. Whenever stopping or finishing a campaign, run `legion report --campaign-id <cid>` and include its compact token/share/cache and weekly quota burn summary directly in the chat reply.
 
 ## 5. Framework Adversarial Self-Audit & Mitigations
@@ -61,10 +61,10 @@ flowchart LR
 | **Specification errors** | Phase 0 `[ASSUMPTION]` tagging + Milestone `legion_adversarial_reviewer` challenging `SPEC.md` itself before building downstream slices. |
 | **False confidence (vacuous tests)** | Blind test authoring + tiered discriminating controls (`standard`: 1 plausible-wrong check on primary invariant; `high-assurance`: positive + plausible-wrong negative control per new invariant) + ban on `0 == 0`/mock-mirror assertions (`legion/routing_and_gates.md`). |
 | **Architectural drift & tech debt** | Frozen `SPEC.md` module boundaries, ADR requirement for interface/dependency changes, and Milestone `Gate G2` structural checks. |
-| **Process & delegation overhead** | `lightweight` tier bypasses ceremony; never delegate trivial `<30`-line single-file edits whose prompt overhead exceeds local execution. |
+| **Process & delegation overhead** | Route by blast radius, dependencies, sensitivity, and evidence needs. Keep isolated, low-risk edits local when the tier permits. Delegate multi-file or behavioral implementation to detached workers within the sensitivity limits. |
 | **Context degradation & KV thrash** | Trunk orchestrator keeps one fixed model/effort and reads only handoffs + file:line ranges; noisy loops stay in short-lived worktree workers. |
 | **Reviewer fatigue / nitpick loops** | Reviewers emit only `CRITICAL`/`HIGH` defects blocking acceptance (plus optional `LOW` notes); nitpicks without broken invariants cannot block merge. |
-| **Premature optimization / bloat** | Measure against explicit `SPEC.md` budgets at `Gate G2`; reject abstractions lacking `>=2` concrete callers in `PLAN.md`. |
+| **Premature optimization / bloat** | Measure against explicit `SPEC.md` budgets at `Gate G2`; in `PLAN.md`, reject any abstraction or wrapper that fails the decision-hiding test above. |
 | **Agents gaming acceptance criteria** | The orchestrator rejects unauthorized changes to tests, linter configs, `SPEC.md` or gate scripts before extracting files. |
 
 ## 6. Definition of Done & Explicit Rejection Conditions
