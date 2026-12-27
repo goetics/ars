@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -87,80 +88,36 @@ SOURCE_CODE_SUFFIXES: frozenset[str] = frozenset(
     {".py", ".go", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".rs"}
 )
 
-OPENROUTER_CHAT_CALL_RE = re.compile(r"/chat/completions|\.chat\.completions\.create\s*\(")
-OPENROUTER_HOST_RE = re.compile(r"openrouter\.ai/api/v1|\bOPENROUTER_(?:BASE|URL|API_KEY)\b")
-RESPONSE_FORMAT_RE = re.compile(r"\bresponse_format\b|\bjson_schema\b|\bmodel_validate_json\b")
-REQUIRE_PARAMS_ACTIVE_RE = re.compile(
-    r"""["']?require_parameters["']?\s*[:=]\s*(?!(?:False|false|0|None|null)\b)\S"""
-)
+ENDPOINT_RE = re.compile(r"/chat/completions\b|/decisions\b|\.chat\.completions\.create\s*\(")
+OPENROUTER_HOST_RE = re.compile(r"\bopenrouter\.ai\b|\bOPENROUTER_(?:BASE(?:_URL)?|URL)\b")
+ASSIGNMENT_RE = re.compile(r"^\s*(?:(?:const|let|var)\s+)?([\w.]+)\s*:?=\s*")
+GEMINI_HOST = "generativelanguage.googleapis.com"
+REQUIRE_PARAMS_ACTIVE_RE = re.compile(r"""["']?require_parameters["']?\s*[:=]\s*(?:True|true)\b""")
 DATA_COLLECTION_DENY_RE = re.compile(r"""["']?data_collection["']?\s*[:=]\s*["']deny["']""")
-FUNC_DECL_RE = re.compile(
-    r"^\s*(?:async\s+def\s+|def\s+|func\s+|(?:pub\s+)?(?:async\s+)?fn\s+|(?:export\s+)?(?:async\s+)?function\s+)"
-)
-CLASS_OR_FUNC_DECL_RE = re.compile(
+DECL_RE = re.compile(
     r"^\s*(?:class\s+|async\s+def\s+|def\s+|func\s+|(?:pub\s+)?(?:async\s+)?fn\s+|(?:export\s+)?(?:async\s+)?function\s+)"
 )
+EXCLUDED_DIR_SUFFIXES = (".backup", ".egg-info")
+EXCLUDED_PATHS = frozenset({"ref/beanmachine-v1", *ROOT_ONLY_EXCLUDED_DIRS})
+EXCLUSIONS = (
+    tuple(sorted(EXCLUDED_DIRS))
+    + tuple(f"*{suffix}" for suffix in EXCLUDED_DIR_SUFFIXES)
+    + tuple(f"/{path}" for path in sorted(EXCLUDED_PATHS))
+)
 
 
-def _extract_call_site_context(
-    active_lines: list[str],
-    call_lines: list[int],
-    call_pos: int,
-) -> str:
-    """Return the scoped code context for a single /chat/completions call site.
-
-    Single-call files inspect the entire active file so module-level helpers work seamlessly.
-    Multi-call files scope each call site to its enclosing function/block (plus top-level preamble
-    above the first declaration) so a guarded call cannot mask an unguarded sibling call.
-    """
-    if len(call_lines) <= 1:
-        return "\n".join(active_lines)
-
-    idx = call_lines[call_pos] - 1
-    first_decl = next(
-        (i for i, line in enumerate(active_lines) if CLASS_OR_FUNC_DECL_RE.match(line)),
-        len(active_lines),
-    )
-
-    prev_call_idx = (call_lines[call_pos - 1] - 1) if call_pos > 0 else -1
-    next_call_idx = (call_lines[call_pos + 1] - 1) if call_pos + 1 < len(call_lines) else len(active_lines)
-
-    start = max(0, idx - 60)
-    found_func_start = False
-    for i in range(idx, start - 1, -1):
-        if FUNC_DECL_RE.match(active_lines[i]):
-            start = i
-            found_func_start = True
-            break
-
-    end = min(len(active_lines), idx + 61)
-    found_func_end = False
-    for i in range(idx + 1, end):
-        if FUNC_DECL_RE.match(active_lines[i]):
-            end = i
-            found_func_end = True
-            break
-
-    # If adjacent calls share the same top-level block (no function boundary between them),
-    # split at the last blank line between calls (or directly after the previous call line).
-    if prev_call_idx >= start and not found_func_start:
-        blank_split = next(
-            (i + 1 for i in range(idx - 1, prev_call_idx, -1) if not active_lines[i].strip()),
-            prev_call_idx + 1,
+def _target_revision(target: Path) -> str:
+    try:
+        revision = subprocess.run(
+            ["git", "-C", str(target), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=5,
         )
-        start = blank_split
-    if next_call_idx < end and not found_func_end:
-        blank_split = next(
-            (i for i in range(idx + 1, next_call_idx) if not active_lines[i].strip()),
-            next_call_idx,
-        )
-        end = blank_split
-
-    parts: list[str] = []
-    if first_decl > 0 and start >= first_decl:
-        parts.extend(active_lines[:first_decl])
-    parts.extend(active_lines[start:end])
-    return "\n".join(parts)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return "unknown"
+    return revision.stdout.strip() or "unknown"
 
 
 class FileScope(StrEnum):
@@ -189,11 +146,15 @@ class ParameterGuardFinding:
     relative_path: str
     line_number: int
     issue: str
+    guard_kind: str
+    blocking: bool
 
 
 @dataclass(frozen=True)
 class RepoScanResult:
     repo_name: str
+    target_revision: str
+    exclusions: tuple[str, ...]
     files_scanned: int
     slug_findings: tuple[SlugDriftFinding, ...]
     parameter_findings: tuple[ParameterGuardFinding, ...]
@@ -416,6 +377,101 @@ def _classify_scope(rel_path: Path) -> FileScope:
     return FileScope.RUNTIME
 
 
+def _request_findings(
+    repo: str, path: str, lines: list[str], roles: RolesConfig
+) -> list[ParameterGuardFinding]:
+    findings: list[ParameterGuardFinding] = []
+    start = 0
+    module_clients: set[str] = set()
+    clients = module_clients
+    for i, line in enumerate(lines):
+        if DECL_RE.match(line):
+            start = i
+            clients = module_clients.copy()
+        match = ENDPOINT_RE.search(line)
+        assignment = ASSIGNMENT_RE.match(line)
+        if assignment and not match:
+            name = assignment[1]
+            clients.discard(name)
+            if OPENROUTER_HOST_RE.search(line) or any(
+                token in clients for token in re.findall(r"[\w.]+", line[assignment.end() :])
+            ):
+                clients.add(name)
+        if not match and GEMINI_HOST not in line:
+            continue
+
+        # Include multiline arguments, but never borrow the next request's payload.
+        end = i + 1
+        depth = line.count("(") - line.count(")")
+        if i > start and lines[i - 1].rstrip().endswith("("):
+            depth += 1
+        while end < len(lines) and depth > 0 and not ENDPOINT_RE.search(lines[end]):
+            depth += lines[end].count("(") - lines[end].count(")")
+            end += 1
+        context = "\n".join(lines[start:end])
+        start = end
+        if GEMINI_HOST in line and "openrouter.ai" not in line:
+            findings.append(
+                ParameterGuardFinding(
+                    repo,
+                    path,
+                    i + 1,
+                    "Direct Gemini endpoint uses its own routing policy",
+                    "advisory_direct_gemini",
+                    False,
+                )
+            )
+            continue
+
+        # A generic SDK call may share a module with an unrelated OpenRouter client.
+        prefix = line[: match.start()] if match else line
+        sdk = match is not None and match.group().startswith(".")
+        references_client = any(token in clients for token in re.findall(r"[\w.]+", prefix))
+        relative_path = not sdk and "://" not in line and "BASE" in clients
+        if not OPENROUTER_HOST_RE.search(line) and not (references_client or relative_path):
+            findings.append(
+                ParameterGuardFinding(
+                    repo,
+                    path,
+                    i + 1,
+                    "Dynamic client endpoint requires routing review",
+                    "advisory_dynamic",
+                    False,
+                )
+            )
+            continue
+
+        decisions = match is not None and match.group() == "/decisions"
+        endpoint = "/decisions" if decisions else "/chat/completions"
+        if (
+            not decisions
+            and roles.require_parameters_default
+            and not REQUIRE_PARAMS_ACTIVE_RE.search(context)
+        ):
+            findings.append(
+                ParameterGuardFinding(
+                    repo,
+                    path,
+                    i + 1,
+                    "OpenRouter /chat/completions omits provider.require_parameters=true",
+                    "require_parameters",
+                    True,
+                )
+            )
+        if roles.data_collection_default == "deny" and not DATA_COLLECTION_DENY_RE.search(context):
+            findings.append(
+                ParameterGuardFinding(
+                    repo,
+                    path,
+                    i + 1,
+                    f'OpenRouter {endpoint} omits provider.data_collection="deny"',
+                    "data_collection",
+                    True,
+                )
+            )
+    return findings
+
+
 def scan_repository(
     target_repo: Path,
     roles_cfg: RolesConfig,
@@ -430,8 +486,7 @@ def scan_repository(
     repo_name = resolved.name
     files_scanned = 0
     slug_findings: list[SlugDriftFinding] = []
-    repo_mentions_openrouter = False
-    chat_call_files: list[tuple[str, int, str]] = []
+    parameter_findings: list[ParameterGuardFinding] = []
 
     for dirpath, dirnames, filenames in os.walk(resolved):
         rel_dir = Path(dirpath).relative_to(resolved)
@@ -439,9 +494,8 @@ def scan_repository(
             d
             for d in dirnames
             if d not in EXCLUDED_DIRS
-            and not d.endswith((".backup", ".egg-info"))
-            and not (rel_dir == Path() and d in ROOT_ONLY_EXCLUDED_DIRS)
-            and not (rel_dir == Path("ref") and d == "beanmachine-v1")
+            and not d.endswith(EXCLUDED_DIR_SUFFIXES)
+            and (rel_dir / d).as_posix() not in EXCLUDED_PATHS
         )
 
         for filename in sorted(filenames):
@@ -470,20 +524,8 @@ def scan_repository(
             files_scanned += 1
             rel_posix = rel_path.as_posix()
             active_lines = _strip_comments_by_line(text, suffix)
-            active_text = "\n".join(active_lines)
-
-            if OPENROUTER_HOST_RE.search(active_text):
-                repo_mentions_openrouter = True
-
             if scope == FileScope.RUNTIME and suffix in SOURCE_CODE_SUFFIXES:
-                call_lines = [
-                    lineno
-                    for lineno, raw_active in enumerate(active_lines, 1)
-                    if raw_active.strip() and OPENROUTER_CHAT_CALL_RE.search(raw_active.strip())
-                ]
-                for call_pos, lineno in enumerate(call_lines):
-                    scoped_text = _extract_call_site_context(active_lines, call_lines, call_pos)
-                    chat_call_files.append((rel_posix, lineno, scoped_text))
+                parameter_findings.extend(_request_findings(repo_name, rel_posix, active_lines, roles_cfg))
 
             for lineno, raw_active in enumerate(active_lines, 1):
                 active_line = raw_active.strip()
@@ -505,39 +547,10 @@ def scan_repository(
                         for match in rule.compiled.finditer(active_line)
                     )
 
-    parameter_findings: list[ParameterGuardFinding] = []
-    if repo_mentions_openrouter:
-        for rel_posix, lineno, active_text in chat_call_files:
-            if roles_cfg.require_parameters_default and not REQUIRE_PARAMS_ACTIVE_RE.search(active_text):
-                detail = (
-                    "OpenRouter /chat/completions client uses structured/JSON parsing without "
-                    "provider.require_parameters=true"
-                    if RESPONSE_FORMAT_RE.search(active_text)
-                    else "OpenRouter /chat/completions client omits provider.require_parameters=true "
-                    "(sub-provider parameter routing unguarded)"
-                )
-                parameter_findings.append(
-                    ParameterGuardFinding(
-                        repo_name=repo_name,
-                        relative_path=rel_posix,
-                        line_number=lineno,
-                        issue=detail,
-                    )
-                )
-            if roles_cfg.data_collection_default == "deny" and not DATA_COLLECTION_DENY_RE.search(
-                active_text
-            ):
-                parameter_findings.append(
-                    ParameterGuardFinding(
-                        repo_name=repo_name,
-                        relative_path=rel_posix,
-                        line_number=lineno,
-                        issue='OpenRouter client omits provider.data_collection="deny"',
-                    )
-                )
-
     return RepoScanResult(
         repo_name=repo_name,
+        target_revision=_target_revision(resolved),
+        exclusions=EXCLUSIONS,
         files_scanned=files_scanned,
         slug_findings=tuple(slug_findings),
         parameter_findings=tuple(parameter_findings),
@@ -553,16 +566,27 @@ def render_drift_report_markdown(results: tuple[RepoScanResult, ...]) -> str:
         "",
         "## Summary by repository",
         "",
-        "| Repository | Files scanned | Runtime stale/unpinned | Pricing/test fossils | Missing `require_parameters` |",
-        "|---|---:|---:|---:|---:|",
+        (
+            "| Repository | Target revision | Files scanned | Runtime stale/unpinned | Pricing/test fossils | "
+            'Missing `require_parameters` | Missing `data_collection="deny"` | Advisory findings |'
+        ),
+        "|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for res in results:
         runtime_count = sum(1 for f in res.slug_findings if f.scope == FileScope.RUNTIME)
         other_count = len(res.slug_findings) - runtime_count
+        missing_required = sum(p.guard_kind == "require_parameters" for p in res.parameter_findings)
+        missing_deny = sum(p.guard_kind == "data_collection" for p in res.parameter_findings)
+        advisory = sum(not p.blocking for p in res.parameter_findings)
         lines.append(
-            f"| `{res.repo_name}` | {res.files_scanned} | {runtime_count} | {other_count} | "
-            f"{len(res.parameter_findings)} |"
+            f"| `{res.repo_name}` | `{res.target_revision}` | {res.files_scanned} | {runtime_count} | {other_count} | "
+            f"{missing_required} | {missing_deny} | {advisory} |"
         )
+
+    lines.append("")
+    for res in results:
+        rules = ", ".join(f"`{rule}`" for rule in res.exclusions)
+        lines.append(f"- Directory exclusions for `{res.repo_name}` include {rules}.")
 
     lines.extend(
         [
@@ -586,20 +610,21 @@ def render_drift_report_markdown(results: tuple[RepoScanResult, ...]) -> str:
     lines.extend(
         [
             "",
-            "## 2. Missing OpenRouter `provider.require_parameters` guards",
+            "## 2. Missing OpenRouter guards and advisory findings",
             "",
-            "| Repository | Client module | Finding |",
-            "|---|---|---|",
+            "| Repository | Location | Severity | Guard kind | Finding |",
+            "|---|---|---|---|---|",
         ]
     )
     param_rows = [p for res in results for p in res.parameter_findings]
     if param_rows:
         lines.extend(
-            f"| `{param.repo_name}` | `{param.relative_path}:{param.line_number}` | {param.issue} |"
+            f"| `{param.repo_name}` | `{param.relative_path}:{param.line_number}` | "
+            f"{'Blocking' if param.blocking else 'Advisory'} | `{param.guard_kind}` | {param.issue} |"
             for param in param_rows
         )
     else:
-        lines.append("| _none_ | — | — |")
+        lines.append("| _none_ | — | — | — | — |")
 
     lines.extend(
         [

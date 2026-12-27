@@ -307,3 +307,14 @@ def test_roles_strict_schema_and_cross_checks(tmp_path: Path) -> None:
     assert any("cross-family separation" in err for err in errors)
     assert any("egress_class='local_only'" in err for err in errors)
     assert any("pinned_direct_slug" in err for err in errors)
+
+
+def test_banlist_without_drift_findings(tmp_path: Path) -> None:
+    path = tmp_path / "banlist.toml"
+    path.write_text(
+        'schema_version = 1\nupdated_utc = "2026-12-16"\n'
+        '[[banned]]\nid = "legacy"\npattern = "legacy"\nseverity = "banned"\n'
+        'replacement = "current"\nreason = "retired"\n',
+        encoding="utf-8",
+    )
+    assert load_banlist_config(path).drift_findings == ()

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -202,3 +204,106 @@ def test_scanner_catches_unguarded_second_openrouter_call_in_same_file(tmp_path:
     assert {f.line_number for f in res.parameter_findings} == {9}
     assert any("require_parameters" in f.issue for f in res.parameter_findings)
     assert any("data_collection" in f.issue for f in res.parameter_findings)
+
+
+def _scan(root: Path):
+    models = Path(__file__).resolve().parents[1] / "skill" / "models"
+    return scan_repository(
+        root, load_roles_config(models / "roles.toml"), load_banlist_config(models / "banlist.toml")
+    )
+
+
+def test_request_guards_and_report(tmp_path: Path) -> None:
+    root = _write_repo(
+        tmp_path,
+        {
+            "client.py": (
+                'BASE = "https://openrouter.ai/api/v1"\n'
+                "def send():\n"
+                '    post(BASE + "/decisions", json={"provider": {"data_collection": "deny"}})\n'
+                '    post("https://openrouter.ai/api/v1/decisions", json={})\n'
+                "    # Documented schema-in-prompt fallback, no response_format\n"
+                '    post(BASE + "/chat/completions", json={"provider": {"data_collection": "deny"}})\n'
+                '    post(BASE + "/chat/completions", json={"provider": {"require_parameters": True}})\n'
+                '    post("https://generativelanguage.googleapis.com/v1beta/decisions")\n'
+            ),
+            "other.py": 'provider = {"require_parameters": True, "data_collection": "deny"}\n',
+        },
+    )
+    result = _scan(root)
+    assert [(p.line_number, p.guard_kind, p.blocking) for p in result.parameter_findings] == [
+        (4, "data_collection", True),
+        (6, "require_parameters", True),
+        (7, "data_collection", True),
+        (8, "advisory_direct_gemini", False),
+    ]
+    assert result.target_revision == "unknown"
+    assert {".git", "/data", "*.backup", "/ref/beanmachine-v1"} <= set(result.exclusions)
+    report = render_drift_report_markdown((result,))
+    assert 'Missing `require_parameters` | Missing `data_collection="deny"` | Advisory findings' in report
+    assert "`unknown` | 2 | 0 | 0 | 1 | 2 | 1 |" in report
+    assert "`/data`" in report
+    assert "Blocking | `require_parameters`" in report
+    assert "Blocking | `data_collection`" in report
+    assert "Advisory | `advisory_direct_gemini`" in report
+
+
+def test_target_revision() -> None:
+    repo = Path(__file__).resolve().parents[1]
+    revision = subprocess.check_output(
+        ["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], text=True
+    ).strip()
+    result = _scan(repo / "src")
+    assert result.target_revision == revision
+    assert f"`{revision}`" in render_drift_report_markdown((result,))
+
+
+def test_cli_advisories_and_blocking_guards(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = Path(__file__).resolve().parents[1]
+    root = _write_repo(
+        tmp_path,
+        {
+            "direct.py": 'post("https://generativelanguage.googleapis.com/v1beta/decisions")',
+            "wrapper.py": "def send(client, params):\n    return client.chat.completions.create(**params)",
+            "settings.py": 'BASE = "https://openrouter.ai/api/v1"',
+        },
+    )
+    args = ["--repo-root", str(repo), "scan-repo", str(root), "--fail-on-drift"]
+    assert main(args) is None
+    (summary,) = json.loads(capsys.readouterr().out)
+    assert summary["target_revision"] == "unknown"
+    assert "/data" in summary["exclusions"]
+    assert [(p["guard_kind"], p["blocking"]) for p in summary["parameter_findings"]] == [
+        ("advisory_direct_gemini", False),
+        ("advisory_dynamic", False),
+    ]
+    (root / "unguarded.py").write_text('post("https://openrouter.ai/api/v1/decisions")', encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        main(args)
+    assert exc.value.code == 1
+    (summary,) = json.loads(capsys.readouterr().out)
+    assert [p["guard_kind"] for p in summary["parameter_findings"] if p["blocking"]] == ["data_collection"]
+
+
+def test_multiline_and_dynamic_clients_in_one_module(tmp_path: Path) -> None:
+    root = _write_repo(
+        tmp_path,
+        {
+            "clients.py": (
+                'BASE = "https://openrouter.ai/api/v1"\n'
+                "router = OpenAI(base_url=BASE)\n"
+                "def send(client):\n"
+                "    post(\n"
+                '        BASE + "/chat/completions",\n'
+                '        json={"provider": {"data_collection": "deny", "require_parameters": True}},\n'
+                "    )\n"
+                "    client.chat.completions.create(**params)\n"
+                "    router.chat.completions.create(response_format=fmt)\n"
+            )
+        },
+    )
+    assert [(p.line_number, p.guard_kind, p.blocking) for p in _scan(root).parameter_findings] == [
+        (8, "advisory_dynamic", False),
+        (9, "require_parameters", True),
+        (9, "data_collection", True),
+    ]

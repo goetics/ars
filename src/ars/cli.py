@@ -102,6 +102,8 @@ def _cmd_scan_repo(args: argparse.Namespace) -> int:
     summary = [
         {
             "repo": res.repo_name,
+            "target_revision": res.target_revision,
+            "exclusions": res.exclusions,
             "files_scanned": res.files_scanned,
             "runtime_slug_findings": [
                 {
@@ -117,6 +119,8 @@ def _cmd_scan_repo(args: argparse.Namespace) -> int:
                 {
                     "location": f"{p.relative_path}:{p.line_number}",
                     "issue": p.issue,
+                    "guard_kind": p.guard_kind,
+                    "blocking": p.blocking,
                 }
                 for p in res.parameter_findings
             ],
@@ -125,7 +129,9 @@ def _cmd_scan_repo(args: argparse.Namespace) -> int:
     ]
     print(json.dumps(summary, indent=2))
 
-    if args.fail_on_drift and any(res.runtime_slug_findings or res.parameter_findings for res in ordered):
+    if args.fail_on_drift and any(
+        res.runtime_slug_findings or any(p.blocking for p in res.parameter_findings) for res in ordered
+    ):
         return 1
     return 0
 
@@ -239,7 +245,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument(
         "--fail-on-drift",
         action="store_true",
-        help="Exit with status 1 if runtime drift or missing parameter guards are found.",
+        help="Exit with status 1 if runtime drift or blocking guard violations are found.",
     )
 
     p_assets = sub.add_parser(
