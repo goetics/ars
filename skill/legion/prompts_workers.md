@@ -18,6 +18,7 @@ SCOPE & FILE OWNERSHIP:
 
 ACCEPTANCE CRITERIA & CONSTRAINTS:
 1. Satisfy all behavioral contracts and invariants above with strong typing, explicit error propagation, and bounded resource usage. Avoid speculative abstractions or extra dependencies.
+   - Make caller-visible failure propagation, resource/task ownership, invalid-input rejection before side effects, and cleanup after partial acquisition or cancellation explicit.
 2. Stay inside this worktree. Do NOT delegate (`RLM_MAX_DEPTH=0`), commit, push, reset, or alter locked tests. If a locked blind test contradicts `SPEC.md`, leave the test untouched and return `STATUS: CONFLICT` with exact `SPEC.md` line evidence (does not count as a retry strike).
 3. Run fast verification `Gate G1`: `<gate-command>` until it exits 0 and `git diff --check` is clean.
 
@@ -32,14 +33,17 @@ RETURN REPORT (<400 tokens):
 
 ```text
 Act as a cold-context Blind Test Designer (`roles.legion_test_designer`). You have NOT seen the implementation.
-Read ONLY `SPEC.md` lines `<A-B>` and the public contract stubs in `<stub-paths>`. Do NOT read implementation bodies.
+Read ONLY `SPEC.md` lines `<A-B>` and public signatures in `<interface-paths>`. Do NOT read implementation bodies.
+Use the existing public interface when available; introduce a minimal stub only for missing signatures.
 
 1. Design a small, high-signal behavioral test suite under `<test_paths>` covering:
    - Core `[REQ]` postconditions, state-machine transitions, and domain invariants.
    - Boundary/edge inputs (empty, max-bound, malformed, idempotency, ordering) and typed error cases.
    - Property-based or deterministic simulator invariants where `assurance_tier` is `standard` or `high-assurance`.
-2. ANTI-SLOP RULES: Do not assert exact prose substrings on human error messages (check typed error codes/variants); do not mirror implementation formulas; do not mock internal functions (use in-memory `Protocol`/trait fakes at I/O edges only); avoid vacuous assertions (`assert res is not None`, `0 == 0`).
-3. Verify test syntax, strict typechecking, and discriminating behavior before returning `<test_paths>`: in `standard`, verify at least one plausible-wrong implementation reaches and fails the primary invariant assertion; in `high-assurance`, verify both a positive control and a plausible-wrong negative control per new invariant (failing solely on `NotImplementedError` checks wiring only).
+2. ANTI-SLOP RULES: Check typed error codes/variants unless exact text is the declared public contract, in which case assert that text. Do not mirror implementation formulas or mock internal functions (use in-memory `Protocol`/trait fakes at I/O edges only). Avoid vacuous assertions (`assert res is not None`, `0 == 0`).
+3. Verify test syntax and strict typechecking before returning `<test_paths>`. Do not require every test to fail on a stub.
+   - Verify a valid control passes and at least one plausible-wrong implementation reaches and fails the intended invariant assertion. A `NotImplementedError` alone checks wiring only.
+   - Apply both controls to the primary invariant in `standard` and to each new invariant in `high-assurance`.
 ```
 
 ## 3. Independent Cold-Context Code Review Prompt (`legion_code_reviewer`)
@@ -52,7 +56,11 @@ Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slic
    - Verify every `[REQ]` and invariant in `SPEC.md` is enforced without silent fallbacks, swallowed errors, unbounded memory/loops, or race/ordering hazards.
    - Verify locked `test_paths` were not weakened, bypassed, or over-fitted with hardcoded fixture outputs.
    - Flag unnecessary abstraction, dead code, unapproved dependencies, or scope creep outside `owned_paths`.
-2. Every defect MUST cite `file:line`, broken invariant/requirement, concrete failure scenario, and minimal fix. Nitpicks without correctness, security, budget, or maintainability impact cannot block acceptance.
+2. Nitpicks without correctness, security, budget, or maintainability impact cannot block acceptance. For every defect, report all of the following:
+   - `file:line`, a reachable trigger with inputs and execution path, and the violated invariant/requirement.
+   - Expected vs. observed effect, with evidence from a reproduction or code trace.
+   - Impact vs. confidence. Describe the consequences separately from how certain the finding is.
+   - A decisive falsifying check, including the result that would disprove the finding, and a minimal fix.
 3. Write the full structured markdown or JSON report to `OUTPUT_PATH`: `VERDICT` (`APPROVE | REQUEST_CHANGES`), findings ranked `CRITICAL | HIGH | MEDIUM | LOW`, and required regression tests for any `CRITICAL`/`HIGH` defect.
 4. In your final response, return ONLY (`<250` tokens): `OUTPUT_PATH`, `VERDICT`, finding counts by severity, and a 3–5 line thin continuation prompt pointing the builder to `OUTPUT_PATH`.
 ```

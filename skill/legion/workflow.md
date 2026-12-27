@@ -59,7 +59,7 @@ flowchart LR
 |---|---|
 | **Correlated model errors** | Use fresh reviewers and apply the assurance tier and audit rules above. |
 | **Specification errors** | Phase 0 `[ASSUMPTION]` tagging + Milestone `legion_adversarial_reviewer` challenging `SPEC.md` itself before building downstream slices. |
-| **False confidence (vacuous tests)** | Blind test authoring + tiered discriminating controls (`standard`: 1 plausible-wrong check on primary invariant; `high-assurance`: positive + plausible-wrong negative control per new invariant) + ban on `0 == 0`/mock-mirror assertions (`legion/routing_and_gates.md`). |
+| **False confidence (vacuous tests)** | Blind test authoring + tiered discriminating controls (`standard`: valid control + plausible-wrong check on primary invariant; `high-assurance`: valid control + plausible-wrong check per new invariant) + ban on `0 == 0`/mock-mirror assertions (`legion/routing_and_gates.md`). |
 | **Architectural drift & tech debt** | Frozen `SPEC.md` module boundaries, ADR requirement for interface/dependency changes, and Milestone `Gate G2` structural checks. |
 | **Process & delegation overhead** | Route by blast radius, dependencies, sensitivity, and evidence needs. Keep isolated, low-risk edits local when the tier permits. Delegate multi-file or behavioral implementation to detached workers within the sensitivity limits. |
 | **Context degradation & KV thrash** | Trunk orchestrator keeps one fixed model/effort and reads only handoffs + file:line ranges; noisy loops stay in short-lived worktree workers. |
