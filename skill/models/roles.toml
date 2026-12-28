@@ -527,7 +527,9 @@ required_output_modalities = ["text"]
 required_parameters = ["tools", "reasoning", "max_tokens"]
 notes = """
 Reasoning and cold review pilot. Check endpoint health before use.
-Use explicit Legion routing for nonsensitive public or synthetic tasks only.
+Use legion route --pi-model with explicit public classification and nonsensitive scope.
+Require legion worker run --provider pi with the returned dispatch ID. Check the exact
+endpoint and prevent fallback. Keep Prime first for routine implementation.
 Require zero prices, data_collection=deny and a fresh eligible endpoint.
 """
 
@@ -548,7 +550,9 @@ required_output_modalities = ["text"]
 required_parameters = ["tools", "reasoning", "max_tokens"]
 notes = """
 Coding and repository comprehension pilot. Text tools only.
-Use explicit Legion routing for nonsensitive public or synthetic tasks only.
+Use legion route --pi-model with explicit public classification and nonsensitive scope.
+Require legion worker run --provider pi with the returned dispatch ID. Check the exact
+endpoint and prevent fallback. Keep Prime first for routine implementation.
 Require zero prices, data_collection=deny and a fresh eligible endpoint.
 """
 
@@ -569,7 +573,9 @@ required_output_modalities = ["text"]
 required_parameters = ["tools", "reasoning", "max_tokens"]
 notes = """
 Mechanical edits and short analysis pilot. Disable thinking.
-Use explicit Legion routing for nonsensitive public or synthetic tasks only.
+Use legion route --pi-model with explicit public classification and nonsensitive scope.
+Require legion worker run --provider pi with the returned dispatch ID. Check the exact
+endpoint and prevent fallback. Keep Prime first for routine implementation.
 Require zero prices, data_collection=deny and a fresh eligible endpoint.
 """
 
@@ -590,9 +596,12 @@ required_output_modalities = ["text"]
 required_parameters = ["tools", "reasoning", "max_tokens"]
 notes = """
 Comparison fixture only. Keep native Prime as the implementation default.
-Use explicit Legion routing for nonsensitive public or synthetic tasks only.
+Use legion route --pi-model with explicit public classification and nonsensitive scope.
+Require legion worker run --provider pi with the returned dispatch ID. Check the exact
+endpoint and prevent fallback. Keep Prime first for routine implementation.
 Require zero prices, data_collection=deny and a fresh eligible endpoint.
 """
+
 [roles.legion_pi_glm]
 primary = "z-ai/glm-5.3:free"
 fallback_semantics = "none"
@@ -610,6 +619,7 @@ required_output_modalities = ["text"]
 required_parameters = ["tools", "reasoning", "max_tokens"]
 notes = """
 Decart comparison candidate. Verify exact endpoint, account settings and policy before use.
+Use legion route --pi-model and legion worker run --provider pi with the returned dispatch ID.
 Private use requires an independently approved policy and live strict ZDR match.
 Require zero prices, data_collection=deny and a fresh eligible endpoint.
 """
