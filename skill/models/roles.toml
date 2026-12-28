@@ -45,8 +45,8 @@ max_tokens = 32000
 require_parameters = true
 forbid_temperature = false
 cold_context_required = false
-expected_input_cost_per_1m_usd = 0.036
-expected_output_cost_per_1m_usd = 0.50
+expected_input_cost_per_1m_usd = 0.02
+expected_output_cost_per_1m_usd = 0.10
 required_input_modalities = ["text"]
 required_output_modalities = ["text"]
 required_parameters = ["response_format", "structured_outputs"]
@@ -55,7 +55,10 @@ High-volume JSON/Pydantic extraction where deterministic post-checks validate ou
 provider.require_parameters=true and data_collection="deny" to block sub-providers that drop strict
 json_schema constraints or wrap output in Markdown fences. Budget max_tokens=32000 on OpenRouter
 (16000 starved reasoning+output on 9/150 im-evals episodes). Avoid the :batch variant (lacks
-structured_outputs) and note weekday UTC peak-window 2x pricing overrides ($0.30/$1.20 per 1M).
+structured_outputs). The listed prices are OpenRouter catalog rates. Check the selected endpoint
+before budgeting. For interactive work in OpenCode, DeepSeek V4.1 Flash 1214 Free
+(opencode/deepseek-v4.1-flash-free) is a limited offer with zero retention and no training.
+Verify strict JSON schema support before using it for extraction.
 """
 
 [roles.high_fidelity_extraction]

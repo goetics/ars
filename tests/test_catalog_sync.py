@@ -31,7 +31,7 @@ class OfflineCatalogFetcher:
         raise urllib.error.URLError("simulated offline sandbox")
 
 
-def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.000000036") -> list[dict[str, Any]]:
+def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.00000002") -> list[dict[str, Any]]:
     full_params = [
         "max_tokens",
         "reasoning",
@@ -64,7 +64,7 @@ def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.000000036") -> 
             "context_length": 1048576,
             "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
             "supported_parameters": full_params,
-            "pricing": {"prompt": flash_prompt_price, "completion": "0.0000005"},
+            "pricing": {"prompt": flash_prompt_price, "completion": "0.0000001"},
         },
         {
             "id": "google/gemini-3.8-flash",
