@@ -1,22 +1,25 @@
 ---
 name: ars
 description: >-
-  Progressive-disclosure routing table, research methodology, architectural blueprints, extraction/eval patterns,
-  harness cache mechanics, cold-context adversarial audits, project logo specs, and the Legion
-  multi-agent development workflow. Load whenever selecting LLM slugs, designing harnesses/ETL,
-  writing evals/judges, running cold audits, designing logos, or orchestrating Legion builds.
+  Select models, design harnesses or ETL, plan research, evaluate judges, run cold audits, set up
+  repositories or design project assets. Before assigning dependent changes, migrations or independent
+  tests and review, consult section 7 for Legion. Skip routine fixes. Use Praxis only on explicit eligible requests.
 ---
 
 # Ars Task Router
 
-Read **only** the 1–2 files matching your active task. Do not bulk-load this repository into prompt context.
+Read 1–2 files for **optional guidance** only. Avoid bulk loading.
+Independently verify complete mandatory coverage per effect and revision, including any enforcing guard.
+Required reads are uncapped. Hold the effect on missing, unknown or truncated coverage. A lookup alone is insufficient.
 
 ## 1. Model Selection & Provider Routing (Mandatory Before Emitting Any Model Slug)
 
 | Current Agent Task | Read Only |
 |---|---|
-| Choose an LLM slug, effort tier, fallback, or OpenRouter provider guard | [models/roles.toml](models/roles.toml) |
-| Check deprecated/unpinned fossil slugs before writing configs or tests | [models/banlist.toml](models/banlist.toml) |
+| Resolve the role, effort, fallback or provider guard | [models/roles.toml](models/roles.toml) |
+| Check every selected slug against the banlist before use | [models/banlist.toml](models/banlist.toml) |
+
+Before effects, independently verify the complete mandatory set per effect/revision — including roles AND banlist AND Legion gates — and block unknown, overflow, or missing entries; a routing-table lookup alone is insufficient.
 
 ## 2. System & Harness Blueprints
 
@@ -73,4 +76,5 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 1. **Bind to role slots, never raw slugs:** Resolve models via [models/roles.toml](models/roles.toml) and verify zero matches in [models/banlist.toml](models/banlist.toml).
 2. **Require OpenRouter parameter enforcement:** Every OpenRouter call sends `provider.data_collection = "deny"`; any call sending `response_format` also sends `provider.require_parameters = true`. See [request boundaries](patterns/structured_extraction.md#request-boundaries).
 3. **Never route OCR or JSON judgment to `image_gen_assets`:** `google/gemini-nano-banana-*` is an asset generator (`-3` lacks `structured_outputs`); use `dense_chart_vision`.
-4. **Review independence.** Always review in a fresh cold context without builder history. Require cross-family independence only for `ADVERSARIAL_REVIEW`, `high-assurance` `CODE_REVIEW`, and LLM-judge audits. Prefer it elsewhere. `legion route` does not enforce it for `standard` `CODE_REVIEW`.
+4. **All reviews and audits:** Apply [review independence](legion/workflow.md#2-assurance-tiers-scale-process-to-blast-radius), including outside Legion.
+5. **Legion:** Follow the [workflow](legion/workflow.md) for tier and review requirements and [routing and gates](legion/routing_and_gates.md) for dispatch and verification. Satisfy both before the relevant effects.
