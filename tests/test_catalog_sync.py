@@ -43,6 +43,21 @@ def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.000000036") -> 
         "tools",
     ]
     return [
+        *[
+            {
+                "id": model,
+                "context_length": 1_000_000,
+                "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                "supported_parameters": ["tools", "reasoning", "max_tokens", "temperature"],
+                "pricing": {"prompt": "0", "completion": "0"},
+            }
+            for model in (
+                "nvidia/nemotron-3-ultra-550b-a55b:free",
+                "nvidia/nemotron-3.5-super-vl:free",
+                "nvidia/nemotron-3.5-lightning:free",
+                "particle-ai/particle-1:free",
+            )
+        ],
         {
             "id": "deepseek/deepseek-v4.1-flash-1214",
             "context_length": 1048576,
@@ -182,7 +197,7 @@ def test_sync_models_writes_snapshot_and_handles_offline_fallback(tmp_path: Path
     assert report.errors == ()
     assert report.price_changes == ()
     assert report.used_offline_snapshot is False
-    assert report.model_count == 18
+    assert report.model_count == 22
     assert (tmp_path / "snapshots" / "provider_snapshot.json").is_file()
 
     # Subsequent price shift is flagged both against expected_input_cost_per_1m_usd and previous snapshot.

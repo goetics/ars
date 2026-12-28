@@ -509,3 +509,87 @@ Milestone, release, and high-assurance cold-context adversarial reviewer at xhig
 state-machine invariants, concurrency, resource bounds, and test-gaming via executable failing
 repros. Reserve GPT-6.3-Astra ($8/$40) or Carbon High/XHigh ($4/$20) for high-consequence gates.
 """
+
+[roles.legion_pi_ultra]
+primary = "nvidia/nemotron-3-ultra-550b-a55b:free"
+fallback_semantics = "none"
+harness_alias = "pi-runner"
+surface = "harness_and_openrouter"
+egress_class = "external_provider"
+effort = "medium"
+require_parameters = true
+forbid_temperature = false
+cold_context_required = true
+expected_input_cost_per_1m_usd = 0.0
+expected_output_cost_per_1m_usd = 0.0
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["tools", "reasoning", "max_tokens"]
+notes = """
+Reasoning and cold review pilot. Check endpoint health before use.
+Use explicit Legion routing for nonsensitive public or synthetic tasks only.
+Require zero prices, data_collection=deny and a fresh eligible endpoint.
+"""
+
+[roles.legion_pi_super]
+primary = "nvidia/nemotron-3.5-super-vl:free"
+fallback_semantics = "none"
+harness_alias = "pi-runner"
+surface = "harness_and_openrouter"
+egress_class = "external_provider"
+effort = "medium"
+require_parameters = true
+forbid_temperature = false
+cold_context_required = true
+expected_input_cost_per_1m_usd = 0.0
+expected_output_cost_per_1m_usd = 0.0
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["tools", "reasoning", "max_tokens"]
+notes = """
+Coding and repository comprehension pilot. Text tools only.
+Use explicit Legion routing for nonsensitive public or synthetic tasks only.
+Require zero prices, data_collection=deny and a fresh eligible endpoint.
+"""
+
+[roles.legion_pi_lightning]
+primary = "nvidia/nemotron-3.5-lightning:free"
+fallback_semantics = "none"
+harness_alias = "pi-runner"
+surface = "harness_and_openrouter"
+egress_class = "external_provider"
+effort = "low"
+require_parameters = true
+forbid_temperature = false
+cold_context_required = true
+expected_input_cost_per_1m_usd = 0.0
+expected_output_cost_per_1m_usd = 0.0
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["tools", "reasoning", "max_tokens"]
+notes = """
+Mechanical edits and short analysis pilot. Disable thinking.
+Use explicit Legion routing for nonsensitive public or synthetic tasks only.
+Require zero prices, data_collection=deny and a fresh eligible endpoint.
+"""
+
+[roles.legion_pi_particle]
+primary = "particle-ai/particle-1:free"
+fallback_semantics = "none"
+harness_alias = "pi-runner"
+surface = "harness_and_openrouter"
+egress_class = "external_provider"
+effort = "low"
+require_parameters = true
+forbid_temperature = false
+cold_context_required = true
+expected_input_cost_per_1m_usd = 0.0
+expected_output_cost_per_1m_usd = 0.0
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["tools", "reasoning", "max_tokens"]
+notes = """
+Comparison fixture only. Keep native Prime as the implementation default.
+Use explicit Legion routing for nonsensitive public or synthetic tasks only.
+Require zero prices, data_collection=deny and a fresh eligible endpoint.
+"""
