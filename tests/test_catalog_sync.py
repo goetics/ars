@@ -56,6 +56,7 @@ def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.000000036") -> 
                 "nvidia/nemotron-3.5-super-vl:free",
                 "nvidia/nemotron-3.5-lightning:free",
                 "particle-ai/particle-1:free",
+                "z-ai/glm-5.3:free",
             )
         ],
         {
@@ -197,7 +198,7 @@ def test_sync_models_writes_snapshot_and_handles_offline_fallback(tmp_path: Path
     assert report.errors == ()
     assert report.price_changes == ()
     assert report.used_offline_snapshot is False
-    assert report.model_count == 22
+    assert report.model_count == 23
     assert (tmp_path / "snapshots" / "provider_snapshot.json").is_file()
 
     # Subsequent price shift is flagged both against expected_input_cost_per_1m_usd and previous snapshot.
