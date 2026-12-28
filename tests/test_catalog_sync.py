@@ -259,6 +259,8 @@ def test_cli_sync_models_from_source_file(tmp_path: Path, capsys: pytest.Capture
         "anthropic/claude-opus-4.8:batch",
         "google/gemini-3.7-flash:batch",
         "deepseek/deepseek-v4.1-flash:batch",
+        "deepseek/deepseek-v4.1-flash-free",
+        "opencode/deepseek-v4.1-flash-free:batch",
         "deepseek/deepseek-v4.1-flash-1017:tee",
         "anthropic/claude-3.5-sonnet",
         "anthropic/claude-sonnet-4",
@@ -279,6 +281,7 @@ def test_banlist_catches_fossil_variants_without_flagging_code_identifiers(slug:
     repo_root = Path(__file__).resolve().parents[1]
     banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
     assert any(rule.compiled.search(slug) for rule in banlist_cfg.rules), slug
+    assert not any(rule.compiled.search("opencode/deepseek-v4.1-flash-free") for rule in banlist_cfg.rules)
     assert not any(rule.compiled.search("x = o1 + o3") for rule in banlist_cfg.rules)
     assert not any(rule.compiled.search("openai/gpt-5.6-cyber") for rule in banlist_cfg.rules)
     assert not any(rule.compiled.search("anthropic/claude-opus-5.5") for rule in banlist_cfg.rules)

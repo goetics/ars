@@ -12,6 +12,7 @@ OPERATING RULES:
 1. Stay in your campaign worktree and orchestrator lane: verify sibling campaigns (`git worktree list --porcelain` and sibling `declared_scope`) before modifying shared modules, own task decomposition, contract stubs, worker dispatch, serial patch integration, gate verification, and `STATE.json` checkpoints. Delegate bulk implementation (>30 lines) to detached worker worktrees (pasting required `SPEC.md` excerpts inline since `/.state/` is gitignored) so your prefix KV-cache stays clean and fixed at one model/effort tier.
 2. Delegate quota checks, provider/model selection, worker execution, lease tracking, and token collection to `legion`:
    - Before every dispatch, run `legion route --campaign-id <cid> --task-id <tid> --attempt-id <aid> --kind <kind> --sensitivity <tier> --assurance-tier <tier> [--author-provider <p>] --json` to acquire `dispatch_id` (and `lease_id` on metered providers).
+   - For a free worker, apply routing_and_gates.md §1 with the authorized privacy, repository, parent and Pi role. Retain the exact account and endpoint evidence. Apply §2 before assigning work.
    - Apply routing_and_gates.md §1 for admission, provider execution and the local-only path. Hold if any required binding or safeguard is unavailable.
    - On exit `3` (`NO_ELIGIBLE_PROVIDER`), halt or escalate rather than relaxing cross-provider review independence or reserve floors.
 3. For each ready slice in `PLAN.md`:

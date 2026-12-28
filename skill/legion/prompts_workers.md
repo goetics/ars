@@ -1,6 +1,8 @@
 # Legion: Isolated Worker, Blind Test, Review & Integration Prompts
 
-Self-contained prompts for isolated `legion worker run --provider {prime,codex,agy} --dispatch-id <id>` sessions covering Deliverables 6, 7, 8, 9, and 10. Workers receive zero orchestrator chat transcripts.
+Self-contained prompts for isolated `legion worker run --provider {prime,codex,agy,pi} --dispatch-id <id>` sessions covering Deliverables 6, 7, 8, 9, and 10. Workers receive zero orchestrator chat transcripts.
+
+For Pi use only implementation and cold code review. Supply explicit paths and the task contract. Legion runs the trusted verification command and diff checks. Request the result and unresolved issues. OpenCode returns a single scoped edit list or review through the adapter.
 
 ## 1. Vertical Slice Implementation Prompt (`legion_prime_worker` / `legion_inhouse_worker`)
 

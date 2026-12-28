@@ -7,22 +7,22 @@ Delegate provider quota polling, hard-constraint filtering, pace-ratio scoring, 
 Every Legion campaign locks `sensitivity` (`nonsensitive | in_house | local_only`) and `assurance_tier` in `STATE.json` before Turn 1. Independently compare both tiers with the original trusted campaign authorization before resume, dispatch, integration and release. Hold missing or mismatched evidence, including valid but changed values. Never hand-pick cloud providers or estimate quota in prose:
 
 1. **Inspect live/cached quota:** `legion quota --sensitivity <tier> --json` (skips cloud polls when `local_only`; enforces 3-failure circuit breaker and stale fallback).
-2. **Route & acquire in-flight lease before every worker dispatch:**
+2. **Route before every worker dispatch and acquire a lease for metered providers:**
    ```bash
    legion route --campaign-id <cid> --task-id <tid> --attempt-id <aid> \
      --kind <IMPLEMENTATION|ADVERSARIAL_REVIEW|CODE_REVIEW|TEST_DESIGN|ARCHITECTURE> \
      --sensitivity <nonsensitive|in_house|local_only> --assurance-tier <tier> \
-     [--author-provider <google|openai|prime|local>] [--est-tokens <int>] [--exclude-prime] --json
+     [--author-provider <google|openai|prime|openrouter|groq|opencode|local>] [--est-tokens <int>] [--exclude-prime] --json
    ```
    - `legion route` enforces: `local_only` -> `roles.local_bounded` (no cloud poll), `nonsensitive` `IMPLEMENTATION` -> `PRIME / intellect-4` first (unless `--exclude-prime`), cross-provider exclusion for `ADVERSARIAL_REVIEW` and `high-assurance` `CODE_REVIEW`, 15% weekly implementation reserve floor (`1500` bps), 350k-token OpenAI context guard, 88% Google 5h cliff (`8800` bps), pace-ratio $P_{wk}$ scoring, and atomic SQLite lease admission.
    - Review independence: canonical rule in [workflow.md §2](workflow.md#2-assurance-tiers-scale-process-to-blast-radius). Supply `--author-provider` for reviews and verify the selected family. This check also applies when the router allows same-family selection.
-   - Exit `0`: dispatch the returned `(provider, model, harness_alias, effort)` and retain `dispatch_id` (always returned for non-dry-run selections, including `PRIME`/`LOCAL`) and `lease_id` (metered cloud providers only). Exit `3`: hard-constraint exclusion or review deadlock — **never** relax cross-provider independence; wait or escalate. Exit `4`: quota unavailable.
+   - Exit `0`: dispatch the returned `(provider, model, harness_alias, effort)` and retain `dispatch_id` (always returned for non-dry-run selections, including Pi, `PRIME` and `LOCAL`) and `lease_id` (metered cloud providers only). Exit `3`: hard-constraint exclusion or review deadlock — **never** relax cross-provider independence; wait or escalate. Exit `4`: quota unavailable.
    - **Fallback:** On outage, sandbox block or quota exhaustion, reconcile the prior dispatch and lease. Hold unknown completion. Require a new authorized route and attempt ID with unchanged sensitivity, assurance and independence. Apply [strike limits](workflow.md#4-autonomous-vertical-slice-loop-and-retry-policy) to failed runs. A pre-dispatch exclusion is not a failed run.
    - **Admission:** Before launch or disclosure, verify a fresh, unused dispatch receipt and live lease where required. Match campaign, task, attempt, base, scope, exclusions, recipient, provider, execution surface, role, model, effort, sensitivity, assurance and independence against the locked assignment and approved catalog. Verify actual execution before accepting any result, including release sign-off. Persist the evidence and candidate digest. Changes invalidate affected gates and approvals. Reject missing, stale, downgraded or mismatched bindings. CLI flags alone cannot prove these checks.
-   - **Local execution:** `legion worker run` supports only `prime`, `codex` and `agy`. For `local_only`, use an authorized local runtime through `legion exec` using `--dispatch-id <id>`. Require single-use binding to the approved local adapter and evidence of the actual role, model, effort, scope and independence. Enforce equivalent isolation, locks, gates, review and telemetry. Hold if any requirement is unavailable. Never substitute a cloud or external provider.
-   - **Mandatory Unified Runner (`legion worker run --dispatch-id <id>`):** Dispatch **every** eligible provider worker, blind test designer, and cold/adversarial reviewer across `prime`, `codex`, and `agy` — including same-family `agy` -> `agy` — through `legion worker run`. Require `--dispatch-id` even where CLI syntax makes it optional. Prime supports implementation only. Do not use it for test design or review. Hold unsupported combinations. Use review mode for reviewers. Implementation requires explicit ownership, every applicable test lock and G1. Verify the full job policy against the assignment before launch and again before extraction.
+   - **Local execution:** `legion worker run` supports `prime`, `codex`, `agy` and `pi`. For `local_only`, use an authorized local runtime through `legion exec` using `--dispatch-id <id>`. Require single-use binding to the approved local adapter and evidence of the actual role, model, effort, scope and independence. Enforce equivalent isolation, locks, gates, review and telemetry. Hold if any requirement is unavailable. Never substitute a cloud or external provider.
+   - **Mandatory Unified Runner (`legion worker run --dispatch-id <id>`):** Dispatch **every** eligible provider worker, blind test designer, and cold/adversarial reviewer across `prime`, `codex`, `agy` and `pi` — including same-family `agy` -> `agy` — through `legion worker run`. Require `--dispatch-id` even where CLI syntax makes it optional. Prime supports implementation only and requires public scope. Do not use it for test design or review. Hold unsupported combinations. Use review mode for reviewers. Implementation requires explicit ownership, every applicable test lock and G1. Verify the full job policy against the assignment before launch and again before extraction.
      ```bash
-     legion worker run --provider <prime|codex|agy> --mode implement \
+     legion worker run --provider <prime|codex|agy|pi> --mode implement \
        --dispatch-id <id> --repo . --owned <p>... --locked-test <p>... \
        --gate '<Gate G1>' [--timeout-sec <n>] --json <<'LEGION_TASK'
      ...self-contained implementation task...
@@ -30,9 +30,18 @@ Every Legion campaign locks `sensitivity` (`nonsensitive | in_house | local_only
      ```
      Repeat path flags for every path. Omit test locks only for a verified empty set.
 
-     `legion worker run --dispatch-id <id>` claims the dispatch atomically (single-use), verifies provider/binary allowlist parity, resolves model and effort from the dispatch (verify the adapter honors both), heartbeats any backing lease, enforces nested-worker/sandbox guards and `legion worktree check`, parses structured JSON token/cost usage from `codex`, `agy`, and `prime-agent` stdout into `usage.json` and the `dispatches` table, writes a clean `report.txt`, and automatically records `ERROR`/`STALL_RETRY` telemetry on failure/timeout (exit `6`). On exit `0` (default `--on-zero defer`), any backing lease transitions to `pending_poll_release` and subsequent `legion record --event attempt --dispatch-id <id>` auto-fills all token/cost/duration metrics.
+     `legion worker run --dispatch-id <id>` claims the dispatch atomically (single-use), verifies provider/binary allowlist parity, resolves model and effort from the dispatch (verify the adapter honors both), heartbeats any backing lease, enforces nested-worker/sandbox guards and `legion worktree check`, parses structured JSON token/cost usage from `codex`, `agy`, `prime-agent` and `pi-runner` stdout into `usage.json` and the `dispatches` table, writes a clean `report.txt`, and automatically records `ERROR`/`STALL_RETRY` telemetry on failure/timeout (exit `6`). On exit `0` (default `--on-zero defer`), any backing lease transitions to `pending_poll_release` and subsequent `legion record --event attempt --dispatch-id <id>` auto-fills all token/cost/duration metrics.
    - **Forbidden Bypasses Inside Legion:** Do **not** use bare `prime-runner` (`run.sh`/`patch.sh`), bare `codex-runner`, or native `invoke_subagent` / `run_workflow` for Legion slice workers or reviewers — even when parent and child share a family (`agy` -> `agy`). Use `legion exec` only for the local path above or specialized non-worker tools. If a dispatch is aborted before execution, release immediately with `legion lease cancel --lease-id <id> --reason <str>`.
-3. **Calibrated System One Decisions (`legion decide` / `legion calibrate`, `roles.legion_decision_client`):**
+3. **Free inference via Pi.** Bind the authorized privacy level independently of sensitivity. A public grant covers all task text, attachments, files, instructions and tool results. Treat unpublished code as private. Exclude sensitive data, `in_house`, `local_only`, restricted and local-only scopes. Check the parent, repository and prior attempts before discovery. Preserve the strictest classification across retries.
+   ```bash
+   legion worker models --repo . --privacy <public|private> --model <role> --json
+   legion route --campaign-id <cid> --task-id <tid> --attempt-id <aid> --repo . \
+     --kind <IMPLEMENTATION|CODE_REVIEW> --assurance-tier <tier> --sensitivity nonsensitive \
+     --privacy <public|private> --pi-model <role> [--parent-dispatch-id <id>] [--author-provider <p>] --json
+   ```
+   - Require eligibility and match the returned role, provider, exact model and effort. Use `--pi-model auto` only if all eligible routes are authorized. Pi has a dispatch ID and separate request quotas, with no lease. Use `legion worker run --provider pi` with the original dispatch ID and repository. Supply each tracked input via `--read`, ownership via `--owned`, locks via `--locked-test` and an isolated G1 command for implementation. For review use `--mode review` with read paths only. Require an independent author for every Pi review and verify model-family independence separately.
+   - Confirm zero cost, matching endpoint and privacy controls at execution. Direct services require verified free-only accounts. Private routes require current endpoint approvals. For OpenRouter require live strict ZDR on every attempt. For Groq confirm account ZDR. For OpenCode use the isolated standalone client for single-response chat. Hold unknown settings, stale evidence or unavailable routes. No bare client invocation inside a campaign.
+4. **Calibrated System One Decisions (`legion decide` / `legion calibrate`, `roles.legion_decision_client`):**
    ```bash
    # Calibrate offline from >= 100 labeled JSONL traces (computes 10-bin ECE <= 0.05, Brier, cutoffs)
    legion calibrate --traces traces.jsonl --route-id <rid> --questions questions.json --out-dir lockfiles/ --json
@@ -43,7 +52,7 @@ Every Legion campaign locks `sensitivity` (`nonsensitive | in_house | local_only
      --sensitivity <nonsensitive|in_house|local_only> --json
    ```
    - `legion decide` uses `FailoverDecisionClient` (`google_direct_then_openrouter`, controlled by `GEMINI_API_ROUTING_MODE=direct_first|direct_only|openrouter_only`): calls Google's direct `POST https://generativelanguage.googleapis.com/v1beta/decisions` (`GEMINI_API_KEY`, fallback `GOOGLE_API_KEY`, model `gemini-decision-2`) first and fails over to OpenRouter `POST /api/v1/decisions` (`provider.data_collection = "deny"`) only on missing Google key, `402`/`429`/`RESOURCE_EXHAUSTED`, `5xx`/timeout/transport errors, or `404`. It hard-rejects `sensitivity == "local_only"` (exit `3`) before reading keys or touching the network, verifies `(route_id, question_prompt_hash, model_version_id)` calibration lockfile parity across both transports, applies primitive-specific confidence gates (`noul` 3-band; `choice` 2-band + mandatory `"other"` abstention; `score` confidence floor), logs bounded JSONL telemetry (`provider_surface`, `model_version_id`, `failover_reason`) without secrets/raw state, and forbids silent fallback. Use `--raw` (mutually exclusive with `--lockfile`) strictly for uncalibrated trace collection (`calibrated: false`).
-4. **Gemini Transport Precedence (`google/gemini-*` Models Only — Multi-Provider Selection Unchanged):**
+5. **Gemini Transport Precedence (`google/gemini-*` Models Only — Multi-Provider Selection Unchanged):**
    - Transport failover applies only to authorized non-worker calls. Delegated execution always follows §1. Confirm termination and obtain a new authorized dispatch before changing provider or execution surface, even for the same model.
    - Multi-provider selection is unchanged: `PRIME` (`intellect-4`) remains first for eligible `nonsensitive` implementation tasks, and Codex (OpenAI account quota) and Antigravity (`agy` Google account quota) remain equal quota-balanced peers governed by `legion route` pace-ratio scoring and cross-family review rules.
    - Whenever provider/role selection resolves to a `google/gemini-*` model, transport follows `google_direct_then_openrouter` (with `agy` first for covered harness slots):
@@ -79,6 +88,21 @@ Treat these options as candidates only. Apply §1 admission and the workflow ret
 | **6. Code Reviewer** | `legion_code_reviewer` | Cross-family (`Sol` / `Neon (Medium)`) | `Neon (Medium)` / `GPT-6.2-Sol` | Single-vendor `standard` only where independence permits: cold `Neon (Medium)`; escalate to `Carbon (High)` only on `high-assurance` or an approved two-strike escalation |
 | **7. Adversarial Reviewer** | `legion_adversarial_reviewer` | `GPT-6.3-Astra` or `Carbon (High)` | `Carbon (High)` / `GPT-6.3-Astra` | `Claude Opus 5.5` (`adversarial_auditor`) or cold `Carbon`/`Neon (XHigh)` |
 | **8. Integration & Release** | `legion_orchestrator` | `Gemini Neon (Medium)` | `Neon (Medium)` / `GPT-6.2-Sol` | Same-trunk orchestrator executes serial `legion worktree patch` + `Gate G2` |
+
+### Free implementation and review routes
+
+Prime remains first for public implementation. Use these explicit alternatives for bounded implementation or independent cold code review. Keep blind testing, architecture and adversarial review on their assigned routes.
+
+| Role | Model and endpoint | Permitted scope | Assignment |
+|---|---|---|---|
+| `legion_pi_ultra` | OpenRouter Nemotron 3 Ultra | Public only | Reasoning and review when available |
+| `legion_pi_super` | OpenRouter Nemotron 3.5 Super VL | Public only | Coding and navigation when available |
+| `legion_pi_lightning` | OpenRouter Nemotron 3.5 Lightning | Public only | Mechanical edits |
+| `legion_pi_particle` | OpenRouter Particle-1 | Public fixtures only | Explicit comparisons |
+| `legion_pi_glm` | OpenRouter GLM 5.3, Decart | Public or approved private | Coding and review |
+| `legion_pi_qwen` | Groq Qwen 3.8 27B | Public or approved private | Small changes and review |
+| `legion_opencode_deepseek` | OpenCode DeepSeek V4.1 Flash 1214 Free | Public or approved private | Single-response edits and review |
+| `legion_opencode_hy` | OpenCode HY4.1 Flash Free | Public or approved private | Single-response edits and review |
 
 Never promote routine `standard` slice reviews to Gemini Carbon (High). Use §1 for binding and dispatch.
 

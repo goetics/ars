@@ -2,7 +2,7 @@
 # Agents and applications bind to functional role slots, never hardcoded vendor slugs in business logic.
 
 schema_version = 1
-updated_utc = "2026-12-25"
+updated_utc = "2026-12-28"
 default_openrouter_url = "https://openrouter.ai/api/v1"
 
 [openrouter_defaults]
@@ -625,4 +625,70 @@ Decart comparison candidate. Verify exact endpoint, account settings and policy 
 Use legion route --pi-model and legion worker run --provider pi with the returned dispatch ID.
 Private use requires an independently approved policy and live strict ZDR match.
 Require zero prices, data_collection=deny and a fresh eligible endpoint.
+"""
+
+[roles.legion_pi_qwen]
+primary = "qwen/qwen3.8-27b"
+fallback_semantics = "none"
+harness_alias = "pi-runner"
+surface = "direct_provider"
+expected_input_cost_per_1m_usd = 0.0
+expected_output_cost_per_1m_usd = 0.0
+direct_endpoint = "groq"
+egress_class = "external_provider"
+effort = "low"
+require_parameters = false
+forbid_temperature = false
+cold_context_required = true
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = ["tools", "reasoning_effort", "max_completion_tokens"]
+notes = """
+Use the Groq free account with Pi tools. Require account ZDR for private work.
+Require a verified free account and current endpoint approval for private code.
+Use legion route --pi-model with nonsensitive scope and the returned dispatch ID.
+"""
+
+[roles.legion_opencode_deepseek]
+primary = "opencode/deepseek-v4.1-flash-free"
+fallback_semantics = "none"
+harness_alias = "pi-runner"
+surface = "direct_provider"
+expected_input_cost_per_1m_usd = 0.0
+expected_output_cost_per_1m_usd = 0.0
+direct_endpoint = "opencode"
+egress_class = "external_provider"
+effort = "low"
+require_parameters = false
+forbid_temperature = false
+cold_context_required = true
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = []
+notes = """
+Use OpenCode standalone chat for a single scoped edit or review.
+Require a verified free account and current endpoint approval for private code.
+Use legion route --pi-model with nonsensitive scope and the returned dispatch ID.
+"""
+
+[roles.legion_opencode_hy]
+primary = "opencode/hy4-flash-free"
+fallback_semantics = "none"
+harness_alias = "pi-runner"
+surface = "direct_provider"
+expected_input_cost_per_1m_usd = 0.0
+expected_output_cost_per_1m_usd = 0.0
+direct_endpoint = "opencode"
+egress_class = "external_provider"
+effort = "low"
+require_parameters = false
+forbid_temperature = false
+cold_context_required = true
+required_input_modalities = ["text"]
+required_output_modalities = ["text"]
+required_parameters = []
+notes = """
+Use OpenCode standalone chat for a single scoped edit or review.
+Require a verified free account and current endpoint approval for private code.
+Use legion route --pi-model with nonsensitive scope and the returned dispatch ID.
 """
