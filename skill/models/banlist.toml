@@ -55,10 +55,10 @@ reason = "OpenRouter :batch endpoint for deepseek-v4.1-flash-1214 lacks structur
 
 [[banned]]
 id = "deepseek_v4_unpinned_or_old_snapshot"
-pattern = '(?:deepseek/)?(?:deepseek-v4\.1-flash(?:-1017)?|(?<!opencode/)deepseek-v4\.1-flash-free|deepseek-v4\.1-flash-free(?=:)|deepseek-v4-pro|deepseek-v4-flash(?:-0731|-vision-exp)?)'
+pattern = '(?:deepseek/)?(?:deepseek-v4\.1-flash(?:-1017)?|deepseek-v4-pro|deepseek-v4-flash(?:-0731|-vision-exp)?)'
 severity = "unpinned"
 replacement = "deepseek/deepseek-v4.1-flash-1214 or deepseek/deepseek-v4-pro-0813"
-reason = "Unpinned floating alias or older V4 snapshot; pin -1214 (flash) or -0813 (pro) for reproducible evals. OpenCode names its 1214 free chat endpoint separately."
+reason = "Unpinned floating alias or older V4 snapshot; pin -1214 (flash) or -0813 (pro) for reproducible evals."
 
 [[banned]]
 id = "typesafe_jev_floating_latest"

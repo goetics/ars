@@ -1,8 +1,6 @@
 # Legion: Isolated Worker, Blind Test, Review & Integration Prompts
 
-Self-contained prompts for isolated `legion worker run --provider {prime,codex,agy,pi} --dispatch-id <id>` sessions covering Deliverables 6, 7, 8, 9, and 10. Workers receive zero orchestrator chat transcripts.
-
-For Pi use only implementation and cold code review. Supply explicit paths and the task contract. Legion runs the trusted verification command and diff checks. Request the result and unresolved issues. OpenCode returns a single scoped edit list or review through the adapter.
+Self-contained prompts for isolated `legion worker run --provider {prime,codex,agy} --dispatch-id <id>` sessions covering Deliverables 6, 7, 8, 9, and 10. Workers receive zero orchestrator chat transcripts.
 
 ## 1. Vertical Slice Implementation Prompt (`legion_prime_worker` / `legion_inhouse_worker`)
 
@@ -21,7 +19,7 @@ SCOPE & FILE OWNERSHIP:
 ACCEPTANCE CRITERIA & CONSTRAINTS:
 1. Satisfy all behavioral contracts and invariants above with strong typing, explicit error propagation, and bounded resource usage. Avoid speculative abstractions or extra dependencies.
 2. Stay inside this worktree. Do NOT delegate (`RLM_MAX_DEPTH=0`), commit, push, reset, or alter locked tests. If a locked blind test contradicts `SPEC.md`, leave the test untouched and return `STATUS: CONFLICT` with exact `SPEC.md` line evidence (does not count as a retry strike).
-3. Run fast verification `Gate G1`: `<gate-command>` and `git diff --check`. Report failures and return control for workflow.md §4 retry decisions.
+3. Run fast verification `Gate G1`: `<gate-command>` until it exits 0 and `git diff --check` is clean.
 
 RETURN REPORT (<400 tokens):
 - `STATUS`: `SUCCESS | PARTIAL | FAILED | BLOCKED | CONFLICT`
@@ -47,26 +45,26 @@ Read ONLY `SPEC.md` lines `<A-B>` and the public contract stubs in `<stub-paths>
 ## 3. Independent Cold-Context Code Review Prompt (`legion_code_reviewer`)
 
 ```text
-Act as an independent Code Reviewer (`roles.legion_code_reviewer`). Apply the review independence rules from workflow.md §2. Include those rules verbatim in the isolated assignment.
-Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), complete candidate manifest and diff against base, including untracked files and modes, `Gate G1` output, and `OUTPUT_PATH` (authorized runner report outside the frozen candidate).
+Act as an independent Code Reviewer (`roles.legion_code_reviewer`). Always review in a fresh cold context without builder history. Require cross-family independence only for `ADVERSARIAL_REVIEW`, `high-assurance` `CODE_REVIEW`, and LLM-judge audits. Prefer it elsewhere. `legion route` does not enforce it for `standard` `CODE_REVIEW`.
+Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), `git diff <base>` across `owned_paths` + `test_paths`, `Gate G1` output, and `OUTPUT_PATH` (`<e.g., .state/legion/<cid>/reviews/NN-<slug>.md or /tmp/reviews/...>`).
 
 1. Challenge both the code and its underlying assumptions:
    - Verify every `[REQ]` and invariant in `SPEC.md` is enforced without silent fallbacks, swallowed errors, unbounded memory/loops, or race/ordering hazards.
    - Verify locked `test_paths` were not weakened, bypassed, or over-fitted with hardcoded fixture outputs.
    - Flag unnecessary abstraction, dead code, unapproved dependencies, or scope creep outside `owned_paths`.
 2. Every defect MUST cite `file:line`, broken invariant/requirement, concrete failure scenario, and minimal fix. Nitpicks without correctness, security, budget, or maintainability impact cannot block acceptance.
-3. Write the full structured markdown or JSON report to `OUTPUT_PATH` with dispatch ID, candidate digest and `VERDICT` (`APPROVE | REQUEST_CHANGES`), findings ranked `CRITICAL | HIGH | MEDIUM | LOW`, and required regression tests for any `CRITICAL`/`HIGH` defect.
+3. Write the full structured markdown or JSON report to `OUTPUT_PATH`: `VERDICT` (`APPROVE | REQUEST_CHANGES`), findings ranked `CRITICAL | HIGH | MEDIUM | LOW`, and required regression tests for any `CRITICAL`/`HIGH` defect.
 4. In your final response, return ONLY (`<250` tokens): `OUTPUT_PATH`, `VERDICT`, finding counts by severity, and a 3–5 line thin continuation prompt pointing the builder to `OUTPUT_PATH`.
 ```
 
 ## 4. Cold-Context Adversarial Review Prompt (`legion_adversarial_reviewer`)
 
 ```text
-Act as an Adversarial Reviewer in a fresh cold context with a different model family from the builder (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros and `OUTPUT_PATH` authorized runner report outside the frozen candidate). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
+Act as an Adversarial Reviewer in a fresh cold context with a different model family from the builder (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros and `OUTPUT_PATH` `<e.g., .state/legion/<cid>/reviews/NN-<slug>-adversarial.md or /tmp/reviews/...>`). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
 
 1. Attack the milestone/system across: (a) invalid state reachability & invariant bypass, (b) concurrency, cancellation, partial-write & crash recovery, (c) resource exhaustion & latency cliff inputs, (d) secret/egress leakage (`audits/bounded_security_and_egress.md`), and (e) vacuous tests or acceptance-criteria gaming.
 2. Prose opinions ("might race") are insufficient: construct minimal executable counterexamples, failing property seeds, or concrete state-trace proofs, and state the cheapest experiment/fix that eliminates each flaw.
-3. Write the full report to `OUTPUT_PATH` with dispatch ID, candidate digest and explicit verdict (`APPROVE | REQUEST_CHANGES`). Rank findings `CRITICAL | HIGH | MEDIUM | LOW` with exact `file:line` provenance, repros, and before/after risk impact.
+3. Write the full report to `OUTPUT_PATH`, ranking findings `CRITICAL | HIGH | MEDIUM | LOW` with exact `file:line` provenance, repros, and before/after risk impact.
 4. In your final response, return ONLY (`<250` tokens): `OUTPUT_PATH`, `VERDICT` (`APPROVE | REQUEST_CHANGES`), finding counts by severity, and a 3–5 line thin continuation prompt pointing the builder to `OUTPUT_PATH`.
 ```
 
@@ -78,7 +76,7 @@ Execute from the campaign worktree root for completed worker job `$JOB`:
    `legion worktree patch --job-dir "$JOB" [--allow-advanced-head] --json`
    (Exit `1` preserves `$JOB/wt` for diagnosis; never bypass policy violations.)
 2. Read the extracted `$PATCH`; apply serially (`git apply "$PATCH"`).
-3. For blind tests follow workflow.md §4 test-design integration. For implementation apply routing_and_gates.md §5 post-apply checks. For slice acceptance require explicit APPROVE for this digest from all reviewers due under workflow.md §2 and applicable G2. Verify and retain the reports before cleanup. After acceptance:
+3. Run `Gate G1` + affected integration/regression tests in the campaign worktree (confirm expected test discovery and zero new skips). If green and cold review is `APPROVE`:
    - Clean up detached worktree (`legion worktree clean --job-dir "$JOB"`), call `legion record --event attempt --dispatch-id <id> --outcome ACCEPTED`, write `.state/legion/<cid>/handoffs/NN-<slug>.md`, and atomically update `.state/legion/<cid>/STATE.json`.
-   - If any gate fails post-apply, revert only the applied patch paths (preserving pre-existing edits) and return evidence to the orchestrator under workflow.md §4.
+   - If any gate fails post-apply, revert only the applied patch paths (preserving pre-existing edits) and route failure evidence into bounded retry (`<=2`).
 ```

@@ -2,7 +2,7 @@
 # Agents and applications bind to functional role slots, never hardcoded vendor slugs in business logic.
 
 schema_version = 1
-updated_utc = "2026-12-28"
+updated_utc = "2026-12-25"
 default_openrouter_url = "https://openrouter.ai/api/v1"
 
 [openrouter_defaults]
@@ -45,8 +45,8 @@ max_tokens = 32000
 require_parameters = true
 forbid_temperature = false
 cold_context_required = false
-expected_input_cost_per_1m_usd = 0.02
-expected_output_cost_per_1m_usd = 0.10
+expected_input_cost_per_1m_usd = 0.036
+expected_output_cost_per_1m_usd = 0.50
 required_input_modalities = ["text"]
 required_output_modalities = ["text"]
 required_parameters = ["response_format", "structured_outputs"]
@@ -55,10 +55,7 @@ High-volume JSON/Pydantic extraction where deterministic post-checks validate ou
 provider.require_parameters=true and data_collection="deny" to block sub-providers that drop strict
 json_schema constraints or wrap output in Markdown fences. Budget max_tokens=32000 on OpenRouter
 (16000 starved reasoning+output on 9/150 im-evals episodes). Avoid the :batch variant (lacks
-structured_outputs). The listed prices are OpenRouter catalog rates. Check the selected endpoint
-before budgeting. For interactive work in OpenCode, DeepSeek V4.1 Flash 1214 Free
-(opencode/deepseek-v4.1-flash-free) is a limited offer with zero retention and no training.
-Verify strict JSON schema support before using it for extraction.
+structured_outputs) and note weekday UTC peak-window 2x pricing overrides ($0.30/$1.20 per 1M).
 """
 
 [roles.high_fidelity_extraction]
@@ -511,184 +508,4 @@ notes = """
 Milestone, release, and high-assurance cold-context adversarial reviewer at xhigh effort. Attacks
 state-machine invariants, concurrency, resource bounds, and test-gaming via executable failing
 repros. Reserve GPT-6.3-Astra ($8/$40) or Carbon High/XHigh ($4/$20) for high-consequence gates.
-"""
-
-[roles.legion_pi_ultra]
-primary = "nvidia/nemotron-3-ultra-550b-a55b:free"
-fallback_semantics = "none"
-harness_alias = "pi-runner"
-surface = "harness_and_openrouter"
-egress_class = "external_provider"
-effort = "medium"
-require_parameters = true
-forbid_temperature = false
-cold_context_required = true
-expected_input_cost_per_1m_usd = 0.0
-expected_output_cost_per_1m_usd = 0.0
-required_input_modalities = ["text"]
-required_output_modalities = ["text"]
-required_parameters = ["tools", "reasoning", "max_tokens"]
-notes = """
-Reasoning and cold review pilot. Check endpoint health before use.
-Use legion route --pi-model with explicit public classification and nonsensitive scope.
-Require legion worker run --provider pi with the returned dispatch ID. Check the exact
-endpoint and prevent fallback. Keep Prime first for routine implementation.
-Require zero prices, data_collection=deny and a fresh eligible endpoint.
-"""
-
-[roles.legion_pi_super]
-primary = "nvidia/nemotron-3.5-super-vl:free"
-fallback_semantics = "none"
-harness_alias = "pi-runner"
-surface = "harness_and_openrouter"
-egress_class = "external_provider"
-effort = "medium"
-require_parameters = true
-forbid_temperature = false
-cold_context_required = true
-expected_input_cost_per_1m_usd = 0.0
-expected_output_cost_per_1m_usd = 0.0
-required_input_modalities = ["text"]
-required_output_modalities = ["text"]
-required_parameters = ["tools", "reasoning", "max_tokens"]
-notes = """
-Coding and repository comprehension pilot. Text tools only.
-Use legion route --pi-model with explicit public classification and nonsensitive scope.
-Require legion worker run --provider pi with the returned dispatch ID. Check the exact
-endpoint and prevent fallback. Keep Prime first for routine implementation.
-Require zero prices, data_collection=deny and a fresh eligible endpoint.
-"""
-
-[roles.legion_pi_lightning]
-primary = "nvidia/nemotron-3.5-lightning:free"
-fallback_semantics = "none"
-harness_alias = "pi-runner"
-surface = "harness_and_openrouter"
-egress_class = "external_provider"
-effort = "low"
-require_parameters = true
-forbid_temperature = false
-cold_context_required = true
-expected_input_cost_per_1m_usd = 0.0
-expected_output_cost_per_1m_usd = 0.0
-required_input_modalities = ["text"]
-required_output_modalities = ["text"]
-required_parameters = ["tools", "reasoning", "max_tokens"]
-notes = """
-Mechanical edits and short analysis pilot. Disable thinking.
-Use legion route --pi-model with explicit public classification and nonsensitive scope.
-Require legion worker run --provider pi with the returned dispatch ID. Check the exact
-endpoint and prevent fallback. Keep Prime first for routine implementation.
-Require zero prices, data_collection=deny and a fresh eligible endpoint.
-"""
-
-[roles.legion_pi_particle]
-primary = "particle-ai/particle-1:free"
-fallback_semantics = "none"
-harness_alias = "pi-runner"
-surface = "harness_and_openrouter"
-egress_class = "external_provider"
-effort = "low"
-require_parameters = true
-forbid_temperature = false
-cold_context_required = true
-expected_input_cost_per_1m_usd = 0.0
-expected_output_cost_per_1m_usd = 0.0
-required_input_modalities = ["text"]
-required_output_modalities = ["text"]
-required_parameters = ["tools", "reasoning", "max_tokens"]
-notes = """
-Comparison fixture only. Keep native Prime as the implementation default.
-Use legion route --pi-model with explicit public classification and nonsensitive scope.
-Require legion worker run --provider pi with the returned dispatch ID. Check the exact
-endpoint and prevent fallback. Keep Prime first for routine implementation.
-Require zero prices, data_collection=deny and a fresh eligible endpoint.
-"""
-
-[roles.legion_pi_glm]
-primary = "z-ai/glm-5.3:free"
-fallback_semantics = "none"
-harness_alias = "pi-runner"
-surface = "harness_and_openrouter"
-egress_class = "external_provider"
-effort = "low"
-require_parameters = true
-forbid_temperature = false
-cold_context_required = true
-expected_input_cost_per_1m_usd = 0.0
-expected_output_cost_per_1m_usd = 0.0
-required_input_modalities = ["text"]
-required_output_modalities = ["text"]
-required_parameters = ["tools", "reasoning", "max_tokens"]
-notes = """
-Decart comparison candidate. Verify exact endpoint, account settings and policy before use.
-Use legion route --pi-model and legion worker run --provider pi with the returned dispatch ID.
-Private use requires an independently approved policy and live strict ZDR match.
-Require zero prices, data_collection=deny and a fresh eligible endpoint.
-"""
-
-[roles.legion_pi_qwen]
-primary = "qwen/qwen3.8-27b"
-fallback_semantics = "none"
-harness_alias = "pi-runner"
-surface = "direct_provider"
-expected_input_cost_per_1m_usd = 0.0
-expected_output_cost_per_1m_usd = 0.0
-direct_endpoint = "groq"
-egress_class = "external_provider"
-effort = "low"
-require_parameters = false
-forbid_temperature = false
-cold_context_required = true
-required_input_modalities = ["text"]
-required_output_modalities = ["text"]
-required_parameters = ["tools", "reasoning_effort", "max_completion_tokens"]
-notes = """
-Use the Groq free account with Pi tools. Require account ZDR for private work.
-Require a verified free account and current endpoint approval for private code.
-Use legion route --pi-model with nonsensitive scope and the returned dispatch ID.
-"""
-
-[roles.legion_opencode_deepseek]
-primary = "opencode/deepseek-v4.1-flash-free"
-fallback_semantics = "none"
-harness_alias = "pi-runner"
-surface = "direct_provider"
-expected_input_cost_per_1m_usd = 0.0
-expected_output_cost_per_1m_usd = 0.0
-direct_endpoint = "opencode"
-egress_class = "external_provider"
-effort = "low"
-require_parameters = false
-forbid_temperature = false
-cold_context_required = true
-required_input_modalities = ["text"]
-required_output_modalities = ["text"]
-required_parameters = []
-notes = """
-Use OpenCode standalone chat for a single scoped edit or review.
-Require a verified free account and current endpoint approval for private code.
-Use legion route --pi-model with nonsensitive scope and the returned dispatch ID.
-"""
-
-[roles.legion_opencode_hy]
-primary = "opencode/hy4-flash-free"
-fallback_semantics = "none"
-harness_alias = "pi-runner"
-surface = "direct_provider"
-expected_input_cost_per_1m_usd = 0.0
-expected_output_cost_per_1m_usd = 0.0
-direct_endpoint = "opencode"
-egress_class = "external_provider"
-effort = "low"
-require_parameters = false
-forbid_temperature = false
-cold_context_required = true
-required_input_modalities = ["text"]
-required_output_modalities = ["text"]
-required_parameters = []
-notes = """
-Use OpenCode standalone chat for a single scoped edit or review.
-Require a verified free account and current endpoint approval for private code.
-Use legion route --pi-model with nonsensitive scope and the returned dispatch ID.
 """

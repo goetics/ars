@@ -19,11 +19,9 @@ Naive multi-agent pipelines fail via delegation bloat, context drift, and test d
 | **Architect (`Carbon`/`Astra`)** | Inline in Orchestrator | Phase 0 `SPEC.md`, ADRs, and 2-strike escalations | Phase 0 + formal state-machine sign-off on every boundary change |
 | **Blind Test Designer** | Optional (worker writes tests + impl) | Required on behavioral slices (stub-first) | Mandatory separate worktree integrated *before* implementation |
 | **Cold Code Review** | Milestone / final gate only | Every slice (cross-family preferred) | Every slice (strictly cross-family) + executable adversarial falsification |
-| **Required Test Depth** | Unit + smoke | Behavioral unit + contract + regression | Unit + property/fuzz + fault/concurrency injection + deterministic replay |
+| **Required Test Depth** | Unit + smoke (`Gate G1`) | Behavioral unit + contract + regression (`G1` + `G2`) | Unit + property/fuzz + fault/concurrency injection + deterministic replay |
 
-**Review independence:** Always review in a fresh cold context without builder history. Require a different model family for `ADVERSARIAL_REVIEW`, `high-assurance` `CODE_REVIEW` and all LLM-judge audits, including configuration, routing and evaluation splits. Honor stricter project, operator and audit requirements, including cross-family review of LLM prompts and extractions under the cold-context and research workflows. Prefer it elsewhere. `legion route` does not enforce it for `standard` `CODE_REVIEW`.
-
-Apply [G1 and G2](routing_and_gates.md#4-two-tier-automated-quality-gates) at every tier. The table sets slice depth and review frequency.
+Always review in a fresh cold context without builder history. Require cross-family independence only for `ADVERSARIAL_REVIEW`, `high-assurance` `CODE_REVIEW`, and LLM-judge audits. Prefer it elsewhere. `legion route` does not enforce it for `standard` `CODE_REVIEW`.
 
 ## 3. Specification & Architecture Discipline
 
@@ -34,38 +32,25 @@ Before Slice 01 begins, `/.state/legion/<cid>/SPEC.md` must be finalized and mus
 - **Pragmatic Stack Selection:** Choose languages/frameworks from actual latency, distribution, and ecosystem constraints. Prefer Rust (`#![forbid(unsafe_code)]` at core) for privileged daemons, wire parsers, and high-concurrency engines where ownership prevents entire bug classes; do not impose Rust on glue scripts, data ETL, or ecosystems better served by Python, Go, or TypeScript.
 - **Anti-Drift & ADR Gate:** Ban speculative abstractions, single-implementation wrapper traits, and unapproved dependencies. Any change altering `SPEC.md` invariants, public contracts, or dependencies requires a concise `docs/adr/ADR-NNN-<slug>.md` approved before code lands.
 
-## 4. Autonomous Vertical-Slice Loop and Retry Policy
+## 4. Autonomous Vertical-Slice Loop & Retry Policy
 
 ```mermaid
 flowchart LR
-  S["1. Scope & Stub<br/>PLAN.md + public types"] --> T["2. Tier-specific tests<br/>Lock independent tests"]
+  S["1. Scope & Stub<br/>PLAN.md + public types"] --> T["2. Blind Tests<br/>Locked test_paths"]
   T --> W["3. Worktree Impl<br/>PRIME ($0) or In-House"]
   W --> G1["4. Fast Gate G1<br/>fmt/lint/type/test <30s"]
-  G1 --> R["5. Cold Review<br/>Per tier"]
+  G1 --> R["5. Cold Review<br/>Inspect evidence and diff"]
   R --> I["6. Serial Integration<br/>legion worktree patch + regressions"]
-  I --> C["7. Checkpoint<br/>G2 at milestone + handoff"]
+  I --> C["7. Checkpoint<br/>STATE.json + handoff + next"]
 ```
 
 0. **Campaign lifecycle.** Inspect sibling scopes with `git worktree list --porcelain` and each campaign’s `STATE.json`. Create the campaign with `git worktree add -b legion/<cid> ../<repo>-<cid> <base-ref>` and run the orchestrator there. Record stop conditions and handoff paths in `/.state/legion/<cid>/STATE.json` under `attention`. Clear it on resolution or verified merge.
-1. **Eleven-step slice execution.** Apply the tier table above. Follow [dispatch](routing_and_gates.md#1-deterministic-routing-via-legion-cli-sensitivity-gate-first) and [worktree safeguards](routing_and_gates.md#5-kv-cache-efficiency-campaign-semaphores-and-two-tier-git-worktrees) throughout.
-   1. Lock owned paths, test paths and acceptance criteria in `PLAN.md`.
-   2. Identify dependencies and commit minimal public contract stubs where needed.
-   3. Confirm `SPEC.md` invariants.
-   4. Run `legion_test_designer` on stubs where required. Apply the guarded test-design step below before implementation. Lightweight may combine tests and implementation. Standard requires blind tests for behavioral slices. High assurance always requires a separate blind-test worktree.
-   5. Route implementation to an eligible worker in a detached worktree.
-   6. Run Gate G1.
-   7. Run fresh `legion_code_reviewer` review at the tier's required frequency.
-   8. Resolve confirmed defects with regression coverage.
-   9. Extract guarded patches, integrate serially and run the full post-apply checks in routing §5. Run G2 at milestones and before release.
-   10. Write `handoffs/NN-<slug>.md`, record each attempt with its dispatch ID and atomically update `STATE.json`.
-   11. Advance to the next ready slice.
-   **Test-design integration.** Extract and inspect the test patch under the same scope and worktree guards. Verify syntax, types and the discriminating controls in the blind-test prompt. A stub failure alone proves only wiring. Commit verified tests separately and confirm their exact contents and locked paths in the implementation base. This intermediate check does not accept the slice. Require full G1 and destination checks after implementation.
+1. **Eleven-Step Slice Execution:** *(1)* Lock slice scope & acceptance criteria in `PLAN.md`; *(2)* Identify dependencies & commit public contract stubs on the campaign branch; *(3)* Confirm `SPEC.md` invariants; *(4)* Route and run Blind Test Designer (`legion_test_designer`) via `legion worker run --dispatch-id <id>` on stubs; *(5)* Route and dispatch implementation (`legion_prime_worker` if `nonsensitive`, else `legion_inhouse_worker`) via `legion worker run --dispatch-id <id>` in a detached worker worktree; *(6)* Execute deterministic `Gate G1`; *(7)* Route and run cold-context review (`legion_code_reviewer`) via `legion worker run --mode review --dispatch-id <id>`; *(8)* Fix confirmed evidence-backed defects; *(9)* Extract verified patches via `legion worktree patch --job-dir <dir>`, apply serially, and run full integration/regression tests; *(10)* Write `handoffs/NN-<slug>.md`, call `legion record --event attempt --dispatch-id <id>`, and update `STATE.json`; *(11)* Advance automatically to the next ready slice.
+   - **Mandatory Runner Enforcement (Token & Quota Collection):** Every delegated Legion worker, test designer, and reviewer — across `prime`, `codex`, and `agy` (including same-family `agy` -> `agy`) — MUST run through `legion worker run --provider {prime,codex,agy} --dispatch-id <id>`. Do **not** invoke bare `prime-runner`, bare `codex-runner`, or native `invoke_subagent` inside a Legion campaign; bypassing `legion worker run` drops deterministic worktree guards, lease heartbeats, and JSON token/cost telemetry.
 2. **Parallel Worktree Rule:** Multiple **campaigns** may run concurrently in sibling campaign worktrees when their declared path scopes are disjoint (serialized at merge time onto `main`). Within a campaign, default to serial slices; dispatch `>=2` **slices** concurrently only when dependencies are satisfied and `owned_paths` + `test_paths` are strictly disjoint, integrating serially with `legion worktree patch --allow-advanced-head` after confirming disjointness, `git apply --check`, full destination `G1`, and cold review against intervening commits.
+   - Enforce scope, locked tests, protected config files, disallowed modes (symlinks/submodules), and skip/test-env ratchets deterministically via `legion worktree check` / `legion worktree patch` (or `legion worker run`, which runs `check_worktree` automatically and preserves the worktree on policy violation, exit `1`).
    - Treat worker-reported `STATUS: CONFLICT` (locked test contradicting `SPEC.md`) as a non-strike escalation to the orchestrator/spec owner; commit approved test updates separately from implementation.
-3. **Bounded retries.** Count failed runs per slice across workers and providers. The initial run and at most two corrective runs share one budget. Persist the original budget identity, strikes, termination evidence and any pivot approval in `STATE.json` before redispatch. Apply this rule on resume and fallback. Hold unknown completion. Every correction requires a fresh worktree or clean context with failure evidence.
-   - **Strike 1:** Allow one corrective run.
-   - **Strike 2:** Stop retries. Escalate to `legion_architect` for root-cause analysis. Only an approved design or slice pivot may use the last corrective run. Hold without approval.
-   - **Strike 3:** Mark the slice blocked. Continue independent slices and set `attention.state` to `blocked` if none remain. Changing providers or renaming a slice never resets the count.
+3. **Bounded Retries & Anti-Loop Escalation:** Allow at most **`2` corrective runs** per worker assignment (each in a fresh worktree or clean context with failure evidence). On **Strike 2**, halt worker retries and escalate to `legion_architect` (`Carbon` / `Astra`) for root-cause analysis and a design/slice pivot. On **Strike 3**, mark the slice `blocked` in `STATE.json`, set `attention.state` to `blocked` if no unblocked slices remain, continue independent unblocked slices, and never enter unbounded self-repair loops.
 4. **Human Interrupt Threshold & Chat Burn Summary:** Never pause for routine progress checks. Stop and set `attention` **only** on `ready_for_merge`, `blocked`, or an `[OPEN]` decision (`needs_input`) with irreversible legal, security, billing, destructive-migration, public-API, or external `git push`/deploy consequences. Whenever stopping or finishing a campaign, run `legion report --campaign-id <cid>` and include its compact token/share/cache and weekly quota burn summary directly in the chat reply.
 
 ## 5. Framework Adversarial Self-Audit & Mitigations
@@ -84,6 +69,6 @@ flowchart LR
 
 ## 6. Definition of Done & Explicit Rejection Conditions
 
-A slice or release is **DONE** only when: *(a)* all `[REQ]` acceptance criteria in `PLAN.md`/`SPEC.md` have passing behavioral tests, *(b)* `Gate G1` (and `Gate G2` at milestones/release) exits `0` on the integrated destination tree, *(c)* the locked plan is complete at release with no outstanding assignments or unresolved execution evidence, every required reviewer explicitly approves the current candidate digest and every `CRITICAL`/`HIGH` review finding is resolved with regression coverage, *(d)* zero unresolved correctness defects sit beneath dependent slices, and *(e)* `STATE.json`, `handoffs/NN-<slug>.md`, and `legion record` telemetry are updated and schema-valid (plus `attention.state = "ready_for_merge"` at release).
+A slice or release is **DONE** only when: *(a)* all `[REQ]` acceptance criteria in `PLAN.md`/`SPEC.md` have passing behavioral tests, *(b)* `Gate G1` (and `Gate G2` at milestones/release) exits `0` on the integrated destination tree, *(c)* every `CRITICAL`/`HIGH` review finding is resolved with regression coverage, *(d)* zero unresolved correctness defects sit beneath dependent slices, and *(e)* `STATE.json`, `handoffs/NN-<slug>.md`, and `legion record` telemetry are updated and schema-valid (plus `attention.state = "ready_for_merge"` at release).
 
 **Mandatory Rejection Triggers (Immediate Reject, Zero Merge):** Any diff that *(1)* modifies, deletes, skips (`@pytest.mark.skip`, `#[ignore]`), or weakens locked blind tests or linter/typecheck gates; *(2)* touches paths outside assigned `owned_paths`; *(3)* swallows errors silently, adds unapproved dependencies, or leaves `TODO`/stub panics in completed paths; *(4)* transmits `in_house` or `local_only` material to external `PRIME` endpoints; or *(5)* lacks reproducible test evidence for claimed bug fixes.

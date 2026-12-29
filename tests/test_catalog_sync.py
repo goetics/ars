@@ -31,7 +31,7 @@ class OfflineCatalogFetcher:
         raise urllib.error.URLError("simulated offline sandbox")
 
 
-def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.00000002") -> list[dict[str, Any]]:
+def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.000000036") -> list[dict[str, Any]]:
     full_params = [
         "max_tokens",
         "reasoning",
@@ -43,28 +43,12 @@ def _synthetic_openrouter_models(*, flash_prompt_price: str = "0.00000002") -> l
         "tools",
     ]
     return [
-        *[
-            {
-                "id": model,
-                "context_length": 1_000_000,
-                "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
-                "supported_parameters": ["tools", "reasoning", "max_tokens", "temperature"],
-                "pricing": {"prompt": "0", "completion": "0"},
-            }
-            for model in (
-                "nvidia/nemotron-3-ultra-550b-a55b:free",
-                "nvidia/nemotron-3.5-super-vl:free",
-                "nvidia/nemotron-3.5-lightning:free",
-                "particle-ai/particle-1:free",
-                "z-ai/glm-5.3:free",
-            )
-        ],
         {
             "id": "deepseek/deepseek-v4.1-flash-1214",
             "context_length": 1048576,
             "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
             "supported_parameters": full_params,
-            "pricing": {"prompt": flash_prompt_price, "completion": "0.0000001"},
+            "pricing": {"prompt": flash_prompt_price, "completion": "0.0000005"},
         },
         {
             "id": "google/gemini-3.8-flash",
@@ -198,7 +182,7 @@ def test_sync_models_writes_snapshot_and_handles_offline_fallback(tmp_path: Path
     assert report.errors == ()
     assert report.price_changes == ()
     assert report.used_offline_snapshot is False
-    assert report.model_count == 23
+    assert report.model_count == 18
     assert (tmp_path / "snapshots" / "provider_snapshot.json").is_file()
 
     # Subsequent price shift is flagged both against expected_input_cost_per_1m_usd and previous snapshot.
@@ -259,8 +243,6 @@ def test_cli_sync_models_from_source_file(tmp_path: Path, capsys: pytest.Capture
         "anthropic/claude-opus-4.8:batch",
         "google/gemini-3.7-flash:batch",
         "deepseek/deepseek-v4.1-flash:batch",
-        "deepseek/deepseek-v4.1-flash-free",
-        "opencode/deepseek-v4.1-flash-free:batch",
         "deepseek/deepseek-v4.1-flash-1017:tee",
         "anthropic/claude-3.5-sonnet",
         "anthropic/claude-sonnet-4",
@@ -281,7 +263,6 @@ def test_banlist_catches_fossil_variants_without_flagging_code_identifiers(slug:
     repo_root = Path(__file__).resolve().parents[1]
     banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
     assert any(rule.compiled.search(slug) for rule in banlist_cfg.rules), slug
-    assert not any(rule.compiled.search("opencode/deepseek-v4.1-flash-free") for rule in banlist_cfg.rules)
     assert not any(rule.compiled.search("x = o1 + o3") for rule in banlist_cfg.rules)
     assert not any(rule.compiled.search("openai/gpt-5.6-cyber") for rule in banlist_cfg.rules)
     assert not any(rule.compiled.search("anthropic/claude-opus-5.5") for rule in banlist_cfg.rules)

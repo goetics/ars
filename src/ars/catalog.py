@@ -25,7 +25,6 @@ class RoleSurface(StrEnum):
     GOOGLE_DIRECT_THEN_OPENROUTER = "google_direct_then_openrouter"
     HARNESS_AND_GOOGLE_DIRECT_THEN_OPENROUTER = "harness_and_google_direct_then_openrouter"
     CLI_AND_HARNESS = "cli_and_harness"
-    DIRECT_PROVIDER = "direct_provider"
     LOCAL_OR_INTERNAL = "local_or_internal"
 
 
@@ -707,20 +706,6 @@ def verify_roles_against_snapshot(
                 errors.append(
                     f"roles.{role.name} sets cross_family_preferred=true but lacks slots from >=2 vendors"
                 )
-
-        if role.surface == RoleSurface.DIRECT_PROVIDER:
-            if (
-                role.egress_class != EgressClass.EXTERNAL_PROVIDER
-                or role.direct_endpoint not in {"groq", "opencode"}
-                or role.harness_alias != "pi-runner"
-                or role.fallback_semantics != "none"
-                or role.fallback is not None
-                or role.smoke_test_slug is not None
-                or "/" not in role.primary
-                or (role.direct_endpoint == "opencode" and not role.primary.startswith("opencode/"))
-            ):
-                errors.append(f"roles.{role.name} requires a bound direct provider and no fallback")
-            continue
 
         candidate_slugs: list[tuple[str, str, bool]] = [("primary", role.primary, True)]
         if role.fallback is not None:
