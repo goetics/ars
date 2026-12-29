@@ -359,7 +359,15 @@ def test_model_registry_and_matrix_validation() -> None:
     assert registry.models["nemotron-3-nano-30b-a3b"].lineage == "nemotron"
     assert registry.alias_index["openai/gpt-6.2-sol"] == "gpt-6.2-sol"
     assert matrix.families["gpt"].variants == ("astra", "sol", "terra", "luna")
-    assert "claude-opus-4.8" in matrix.families["claude"].versions["opus"]
+    assert registry.models["claude-opus-4.8"].status.value == "deprecated"
+    assert matrix.families["claude"].versions["opus"] == ("claude-opus-5.6", "claude-opus-5.5")
+    listed = {
+        mid
+        for fam in matrix.families.values()
+        for versions in (*fam.versions.values(), fam.unvarianted_versions)
+        for mid in versions
+    }
+    assert listed == {mid for mid, rec in registry.models.items() if rec.status.value == "active"}
 
     # Negative controls: active Claude 5.5 and 5.6 models must not trigger legacy lint rules.
     lint_cfg = load_lint_rules_config(models_dir)
@@ -423,3 +431,66 @@ def test_registry_matrix_and_lint_rules_reject_malformed_inputs(tmp_path: Path) 
         bad_mat.write_text(f'schema_version = 1\nupdated_utc = "2026-12-29"\n{snippet}', encoding="utf-8")
         with pytest.raises(ValueError, match=match_pat):
             load_model_matrix(bad_mat, registry=registry)
+
+
+def test_registry_matches_legion(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check the pinned Legion export offline and the sibling source when checked out."""
+    import json
+    from dataclasses import asdict
+
+    root = Path(__file__).resolve().parents[1]
+    registry = load_model_registry(root / "skill/models/models.toml")
+    snapshot = json.loads((root / "snapshots/legion_registry.json").read_text(encoding="utf-8"))
+    sibling = root.parent / "legion/src"
+    if (sibling / "legion/domain/taxonomy.py").is_file():
+        monkeypatch.syspath_prepend(str(sibling))
+        from legion.domain.taxonomy import DEFAULT_MODEL_REGISTRY
+
+        assert [
+            {**model.to_dict(), "aliases": sorted(model.aliases)}
+            for _, model in sorted(DEFAULT_MODEL_REGISTRY.items())
+        ] == snapshot
+
+    assert registry.models.keys() - {row["model"] for row in snapshot} == {
+        "gemini-decision-2",
+        "gemini-nano-banana-3",
+        "gemini-nano-banana-2.1",
+        "inkling-2-small",
+        "jev-1.14.0",
+    }
+    extra_aliases = set()
+    for row in snapshot:
+        entry = registry.models[row["model"]]
+        shared = asdict(entry)
+        del shared["incompatibilities"]
+        aliases = set(shared.pop("aliases"))
+        expected = set(row.pop("aliases"))
+        assert expected <= aliases
+        extra_aliases.update(aliases - expected)
+        assert shared == row
+    assert extra_aliases == {"gpt-astra-6.2", "gpt-astra-6", "gpt-sol-6.1", "gpt-sol-6"}
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "reason"),
+    [
+        ('"gemini-nano-banana-3", ', "", "missing active models"),
+        ('["gpt-6.3-astra"]', '["gpt-6.3-astra","gpt-6.2-astra"]', "inactive models"),
+        ('[families.jev]\nvariants = []\nunvarianted_versions = ["jev-1.14.0"]', "", "missing active models"),
+    ],
+)
+def test_reverse_matrix_coverage(tmp_path: Path, before: str, after: str, reason: str) -> None:
+    models = Path(__file__).resolve().parents[1] / "skill/models"
+    registry = load_model_registry(models / "models.toml")
+    matrix = tmp_path / "matrix.toml"
+    matrix.write_text((models / "matrix.toml").read_text().replace(before, after))
+    with pytest.raises(ValueError, match=reason):
+        load_model_matrix(matrix, registry=registry)
+
+
+def test_invalid_shadowed_legacy_rules_fail(tmp_path: Path) -> None:
+    models = Path(__file__).resolve().parents[1] / "skill/models"
+    shutil.copy(models / "lint_rules.toml", tmp_path)
+    (tmp_path / "banlist.toml").write_text("schema_version = 2\n")
+    with pytest.raises(ValueError, match=r"banlist\.toml"):
+        load_lint_rules_config(tmp_path)

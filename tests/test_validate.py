@@ -271,3 +271,51 @@ def test_validator_supports_legacy_banlist_fallback_with_deprecation_warning(tmp
     rep = validate_repository(tmp_path, require_snapshot=False)
     assert rep.ok, rep.errors
     assert any("deprecated" in w and "lint_rules.toml" in w for w in rep.warnings)
+
+
+@pytest.mark.parametrize(
+    ("slot", "slug", "reason"),
+    [
+        ("primary", "gpt-6.3-astra", "outside variant bounds"),
+        ("primary", "openai/gpt-6.1-terra", "outside variant bounds"),
+        ("fallback", "openai/gpt-6-luna", "outside variant bounds"),
+        ("fallback", "google/unknown-model", "not found"),
+        ("fallback", "anthropic/claude-opus-4.8", "deprecated"),
+    ],
+)
+def test_role_slots_must_be_active_and_in_bounds(slot: str, slug: str, reason: str) -> None:
+    from dataclasses import replace
+
+    from ars.catalog import load_model_matrix, load_model_registry, load_roles_config
+
+    models = Path(__file__).resolve().parents[1] / "skill/models"
+    registry = load_model_registry(models / "models.toml")
+    matrix = load_model_matrix(models / "matrix.toml", registry=registry)
+    roles = load_roles_config(models / "roles.toml")
+    role = roles.roles["legion_inhouse_worker"]
+    roles.roles[role.name] = replace(role, **{slot: slug})
+    errors = validate_mod._check_roles_against_matrix(roles, registry, matrix)
+    assert any(f"{role.name}.{slot}" in err and reason in err for err in errors)
+
+
+def test_mandatory_prohibitions_apply_to_roles_and_scans(tmp_path: Path) -> None:
+    from ars.catalog import load_lint_rules_config, load_roles_config
+    from ars.scanner import scan_repository
+
+    models = tmp_path / "models"
+    shutil.copytree(Path(__file__).resolve().parents[1] / "skill/models", models)
+    lint = models / "lint_rules.toml"
+    lint.write_text(
+        lint.read_text().replace("mandatory_prohibitions = []", 'mandatory_prohibitions = ["gpt-sol-6.2"]')
+    )
+    rules = load_lint_rules_config(models)
+    roles = load_roles_config(models / "roles.toml")
+    errors = validate_mod._check_roles_not_banned(roles, rules)
+    assert any(
+        "legion_inhouse_worker.primary" in error and "mandatory_prohibitions" in error for error in errors
+    )
+    repo = tmp_path / "app"
+    repo.mkdir()
+    (repo / "client.py").write_text('MODEL="openai/gpt-6.2-sol"\nOTHER="gpt-6X2-sol"\n')
+    result = scan_repository(repo, roles, rules)
+    assert [f.matched_slug for f in result.slug_findings] == ["openai/gpt-6.2-sol"]

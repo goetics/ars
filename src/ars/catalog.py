@@ -538,6 +538,10 @@ def load_roles_config(path: Path) -> RolesConfig:
     )
 
 
+def _compile_slug_pattern(pattern: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![A-Za-z0-9._-])(?:{pattern})(?=$|[^A-Za-z0-9._-])")
+
+
 def _parse_lint_rules_file(
     path: Path,
     *,
@@ -570,7 +574,7 @@ def _parse_lint_rules_file(
         seen_ids.add(rule_id)
         pattern = _require_str(item, "pattern", ctx)
         try:
-            compiled = re.compile(rf"(?<![A-Za-z0-9._-])(?:{pattern})(?=$|[^A-Za-z0-9._-])")
+            compiled = _compile_slug_pattern(pattern)
         except re.error as err:
             raise ValueError(f"{ctx}.pattern invalid regex {pattern!r}: {err}") from err
         sev_raw = _require_str(item, "severity", ctx)
@@ -608,6 +612,29 @@ def _parse_lint_rules_file(
         )
 
     prohibitions = _optional_str_tuple(raw, "mandatory_prohibitions", label)
+    if prohibitions:
+        rule_id = "mandatory_prohibitions"
+        if rule_id in seen_ids:
+            raise ValueError(f"duplicate lint rule id {rule_id!r}")
+        blocked = set(prohibitions)
+        registry_path = path.with_name("models.toml")
+        if registry_path.is_file():
+            registry = load_model_registry(registry_path)
+            for model in registry.models.values():
+                names = {model.model, *model.aliases}
+                if names & blocked:
+                    blocked.update(names)
+        pattern = "|".join(re.escape(name) for name in sorted(blocked, key=lambda name: (-len(name), name)))
+        rules.append(
+            BanRule(
+                rule_id=rule_id,
+                pattern=pattern,
+                compiled=_compile_slug_pattern(pattern),
+                severity=BanSeverity.BANNED,
+                replacement="Choose a permitted model for this role.",
+                reason="Explicitly prohibited by the model lint configuration.",
+            )
+        )
     return BanlistConfig(
         schema_version=1,
         updated_utc=updated_utc,
@@ -623,9 +650,12 @@ def load_lint_rules_config(path_or_dir: Path) -> BanlistConfig:
     """Load lint_rules.toml, preferring it over deprecated banlist.toml fallback."""
     if path_or_dir.is_dir():
         lint_path = path_or_dir / "lint_rules.toml"
-        if lint_path.is_file():
-            return _parse_lint_rules_file(lint_path)
         legacy_path = path_or_dir / "banlist.toml"
+        if lint_path.is_file():
+            current = _parse_lint_rules_file(lint_path)
+            if legacy_path.is_file():
+                _parse_lint_rules_file(legacy_path)
+            return current
         if legacy_path.is_file():
             warn = (
                 "models/banlist.toml is deprecated and will be removed after this transition release; "
@@ -777,6 +807,19 @@ def load_model_matrix(
             versions=versions,
             unvarianted_versions=unvarianted,
         )
+
+    if registry is not None:
+        listed = {
+            mid
+            for family in families.values()
+            for ladder in (*family.versions.values(), family.unvarianted_versions)
+            for mid in ladder
+        }
+        active = {mid for mid, model in registry.models.items() if model.status is ModelStatus.ACTIVE}
+        if inactive := listed - active:
+            raise ValueError(f"matrix.toml contains inactive models: {sorted(inactive)}")
+        if missing := active - listed:
+            raise ValueError(f"matrix.toml missing active models: {sorted(missing)}")
 
     return ModelMatrixConfig(schema_version=1, updated_utc=updated_utc, families=families)
 

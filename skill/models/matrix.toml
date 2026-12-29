@@ -1,5 +1,5 @@
 # Ordered variant tiers (highest -> lowest) and version ladders (newest -> oldest) per family.
-# References canonical model IDs defined in models.toml.
+# Lists all active canonical IDs. Historical IDs remain in models.toml.
 
 schema_version = 1
 updated_utc = "2026-12-29"
@@ -8,8 +8,8 @@ updated_utc = "2026-12-29"
 variants = ["astra", "sol", "terra", "luna"]
 
 [families.gpt.versions]
-astra = ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra"]
-sol = ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-sol"]
+astra = ["gpt-6.3-astra"]
+sol = ["gpt-6.2-sol"]
 terra = ["gpt-6.1-terra"]
 luna = ["gpt-6-luna"]
 
@@ -18,18 +18,22 @@ variants = ["fable", "opus", "sonnet", "haiku"]
 
 [families.claude.versions]
 fable = ["claude-fable-5.6"]
-opus = ["claude-opus-5.6", "claude-opus-5.5", "claude-opus-5", "claude-opus-4.8"]
-sonnet = ["claude-sonnet-5.6", "claude-sonnet-5.5", "claude-sonnet-5"]
+opus = ["claude-opus-5.6", "claude-opus-5.5"]
+sonnet = ["claude-sonnet-5.6", "claude-sonnet-5.5"]
 haiku = ["claude-haiku-5.5"]
 
 [families.gemini]
-variants = ["carbon", "neon", "helium", "hydrogen"]
+# Decision and image models are task-specific. Never use them as text fallbacks.
+variants = ["carbon", "neon", "helium", "hydrogen", "flash", "decision", "nano-banana"]
 
 [families.gemini.versions]
 carbon = ["gemini-4-carbon"]
 neon = ["gemini-4-neon"]
 helium = ["gemini-4-helium"]
 hydrogen = ["gemini-4-hydrogen"]
+flash = ["gemini-3.8-flash"]
+decision = ["gemini-decision-2"]
+nano-banana = ["gemini-nano-banana-3", "gemini-nano-banana-2.1"]
 
 [families.intellect]
 variants = []
@@ -55,3 +59,13 @@ unvarianted_versions = ["qwen4-35b-a3b"]
 [families.granite]
 variants = []
 unvarianted_versions = ["granite-4.2-8b"]
+
+[families.inkling]
+variants = ["small"]
+
+[families.inkling.versions]
+small = ["inkling-2-small"]
+
+[families.jev]
+variants = []
+unvarianted_versions = ["jev-1.14.0"]

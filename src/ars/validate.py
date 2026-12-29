@@ -11,6 +11,7 @@ from ars.catalog import (
     BanlistConfig,
     ModelMatrixConfig,
     ModelRegistryConfig,
+    ModelStatus,
     RolesConfig,
     load_lint_rules_config,
     load_model_matrix,
@@ -344,37 +345,49 @@ def _check_roles_against_matrix(
 ) -> list[str]:
     errors: list[str] = []
     for role in roles_cfg.roles.values():
-        if role.variant_floor is None and role.variant_ceiling is None:
-            continue
-        canonical_id = registry_cfg.alias_index.get(role.primary, role.primary)
-        model_entry = registry_cfg.models.get(canonical_id)
-        if model_entry is None:
-            errors.append(
-                f"roles.{role.name}: primary {role.primary!r} not found in models.toml for variant bounds check"
-            )
-            continue
-        fam = matrix_cfg.families.get(model_entry.family)
-        if fam is None or not fam.variants:
-            errors.append(
-                f"roles.{role.name}: family {model_entry.family!r} has no variant ladder in matrix.toml"
-            )
-            continue
-        if role.variant_floor is not None and role.variant_floor not in fam.variants:
-            errors.append(
-                f"roles.{role.name}.variant_floor {role.variant_floor!r} not in family {model_entry.family!r} variants {fam.variants!r}"
-            )
-        if role.variant_ceiling is not None and role.variant_ceiling not in fam.variants:
-            errors.append(
-                f"roles.{role.name}.variant_ceiling {role.variant_ceiling!r} not in family {model_entry.family!r} variants {fam.variants!r}"
-            )
-        if (
-            role.variant_floor in fam.variants
-            and role.variant_ceiling in fam.variants
-            and fam.variants.index(role.variant_ceiling) > fam.variants.index(role.variant_floor)
-        ):
-            errors.append(
-                f"roles.{role.name}: variant_ceiling {role.variant_ceiling!r} is ranked below variant_floor {role.variant_floor!r}"
-            )
+        primary = registry_cfg.models.get(registry_cfg.alias_index.get(role.primary, role.primary))
+        for slot, slug in (("primary", role.primary), ("fallback", role.fallback)):
+            if slug is None:
+                continue
+            ctx = f"roles.{role.name}.{slot}"
+            model = registry_cfg.models.get(registry_cfg.alias_index.get(slug, slug))
+            if model is None:
+                errors.append(f"{ctx} {slug!r} not found in models.toml")
+                continue
+            if model.status is not ModelStatus.ACTIVE:
+                errors.append(f"{ctx} {slug!r} is {model.status.value}")
+                continue
+            # Bounds are family-specific. Cross-family fallbacks have their own ladder.
+            if primary is None or model.family != primary.family:
+                continue
+            if role.variant_floor is None and role.variant_ceiling is None:
+                continue
+            variants = matrix_cfg.families[model.family].variants
+            if model.variant not in variants:
+                errors.append(f"{ctx} {slug!r} has no ranked variant in {model.family!r}")
+                continue
+            for label, bound in (
+                ("variant_floor", role.variant_floor),
+                ("variant_ceiling", role.variant_ceiling),
+            ):
+                if bound is not None and bound not in variants:
+                    errors.append(
+                        f"{ctx}: {label} {bound!r} not in family {model.family!r} variants {variants!r}"
+                    )
+            if (role.variant_floor is not None and role.variant_floor not in variants) or (
+                role.variant_ceiling is not None and role.variant_ceiling not in variants
+            ):
+                continue
+            floor = variants.index(role.variant_floor) if role.variant_floor else len(variants) - 1
+            ceiling = variants.index(role.variant_ceiling) if role.variant_ceiling else 0
+            if ceiling > floor:
+                errors.append(
+                    f"{ctx}: variant_ceiling {role.variant_ceiling!r} is ranked below variant_floor {role.variant_floor!r}"
+                )
+            elif not ceiling <= variants.index(model.variant) <= floor:
+                errors.append(
+                    f"{ctx} {slug!r} outside variant bounds {role.variant_ceiling!r} to {role.variant_floor!r}"
+                )
     return errors
 
 
