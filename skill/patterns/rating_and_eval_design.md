@@ -37,3 +37,19 @@ Unanchored integer Likert scales (`1..5`) and verbalized confidence scores (`con
 4. **Pre-Registered Blind Stratified Human Sheets (`reports/*lens-bars*`):**
    - Freeze prompt/question SHA-256 on `dev` half, then draw a shuffled blind `sheet.md` strictly from `held` half across three strata: `members` (`20`, `10` in bars-1), `baseline-only` (`10`, nearest by `BAAI/bge-small-en-v1.5`), and `near-misses` (`10`).
    - Human marks `in | out | ?` alone (`0` model marks allowed; `?` excluded from rates and reported beside them). Require passing **both** point precision `>= 0.80` (Wilson 95% CI reported beside, not gated) and strictly beating the weighted embedding baseline (`>` tie fails).
+
+## 4. Experimental Rigor, Manifest Corpora & Supervision Cost
+
+Distilled from `experimental-research-infrastructure` (`SPECIFICATIONS.md`, `FINAL-REPORT.md`).
+
+1. **Task-Level vs. Run-Level Inference (No Pseudoreplication):**
+   - Never pool $K$ repeated runs on $N$ tasks as $N \times K$ independent observations. Task correlation ($\rho > 0$) severely inflates null Type I error (synthetic check: `36.45%` naive run-level vs. `4.55%` task-level at `10 × 6` runs).
+   - Always aggregate or cluster at the **task level** ($df = N - 1$, paired task deltas, or task-cluster bootstrap; include treatment random slopes in mixed models). Use $K = 3\text{–}5$ only in small Tier 1 pilots to gauge variance; spend Tier 2/3 run budgets on **more independent tasks ($N$)** over extra repeats ($K = 1\text{–}2$).
+2. **Proportionate 3-Tier Standard & Rule-of-2+ Zero-Infrastructure Baseline:**
+   - **Tier 1 (Exploratory Pilot):** 1-paragraph question/contrast/kill rule, paired $N \ge 8\text{–}10$ tasks, task-level means + permutation/bootstrap CI; no "wins" claims.
+   - **Tier 2 (Controlled Comparison):** Preregistered Git SHA `PROTOCOL.md` + manifest, concurrent interleaved ABBA arms, one primary OEC (Holm/BH only across predeclared primary families), SRM check, no autonomous agent peeking.
+   - **Tier 3 (Consequential Adoption):** Untouched hidden holdout, deterministic or human-calibrated cross-family oracle, cohort `CPIAO`, and mandatory Gate G2 cold review.
+   - **Zero-Infra Baseline + Rule-of-2+:** Start with Git, SHA-256 manifests, append-only JSONL, `pytest`, `uv`, and existing CLIs. Promote helpers to shared tooling only after clearing multi-topic Rule-of-2+ reuse thresholds; avoid standalone tracking platforms unless sustained experiment cadence justifies amortization.
+3. **SHA-256 Manifest Corpora, Hidden Holdouts & Human Supervision Cost (`HAMPE`):**
+   - Keep sanitized task cards and SHA-256 manifests in Git, raw/private material in gitignored local storage with per-directory `manifest.json`, and **hidden holdout answers/oracles strictly outside the Git working tree** (Git records only holdout SHA-256 and split membership hash; pin 40-char `starting_commit_sha` and full instruction-bundle SHA-256).
+   - Log human supervision minutes (`HAMPE`) alongside cohort Cost per Independently Accepted Outcome (`CPIAO`, counting all failed retries, timeouts, and judge/review calls) so attention-heavy setups cannot hide behind low token spend.

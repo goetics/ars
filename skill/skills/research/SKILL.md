@@ -56,6 +56,8 @@ Record each queried fact as `observed` | `known_absent` | `unknown`.
 - Use `known_absent` (`[EMPIRICAL]`) only after a complete check of the defined scope with adequate detection coverage.
 - Treat missing collection, truncated search output, and uninspected files as `unknown` (`[OPEN]`).
 - Preserve credible unresolved conflicts under `[OPEN]` with locators for each position and a resolving check.
+- Check source genealogy and shared upstream origin before counting repeated accounts as independent corroboration.
+- Separate attempt disposition (timeout, crash, budget stop) from evidence verdict (falsification); a failed run is never disproof.
 - Compare versions, populations, and methods. Never settle factual conflicts by agent vote or synthetic consensus.
 - When findings change, add explicit supersession notices to affected historical drafts with the replacement locator.
 
@@ -121,6 +123,7 @@ Record each queried fact as `observed` | `known_absent` | `unknown`.
 - Persist the review and reconciliation matrix in `handoffs/`. Map each finding to its locator, disposition,
   rationale, correction or residual gap, and verification result.
 - Recheck material corrections and update review paths and count in `STATE.json`.
+- Verify archived review report files in `handoffs/` match the declared `review_count` in `STATE.json`.
 - Set `status: complete` there only after reconciliation, satisfied charter criteria, and closure of blocking gaps.
 
 ## Keep the method small

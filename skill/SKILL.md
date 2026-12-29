@@ -33,7 +33,7 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Current Agent Task | Read Only |
 |---|---|
 | Enforce Pydantic/JSON schemas across providers, prevent reasoning truncation, or bound retries/spend | [patterns/structured_extraction.md](patterns/structured_extraction.md) |
-| Design evals, rubrics, calibrated atomic Noul / SSR-anchor scoring, or pre-registered blind sheets | [patterns/rating_and_eval_design.md](patterns/rating_and_eval_design.md) |
+| Design evals, rubrics, Noul/SSR scoring, blind sheets, 3-tier experiments, or manifest corpora | [patterns/rating_and_eval_design.md](patterns/rating_and_eval_design.md) |
 | Implement Advocate-vs-Critic judges, cross-family statement editors, override checks, or decision ledgers | [patterns/adversarial_judges.md](patterns/adversarial_judges.md) |
 
 ## 4. Coding Harness & Execution Workflows
