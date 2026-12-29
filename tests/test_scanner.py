@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ars.catalog import load_banlist_config, load_roles_config
+from ars.catalog import load_lint_rules_config, load_roles_config
 from ars.cli import main
 from ars.scanner import (
     FileScope,
@@ -19,7 +19,7 @@ from ars.scanner import (
 def test_scanner_detects_stale_slugs_missing_guards_and_respects_exclusions(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     roles_cfg = load_roles_config(repo_root / "skill" / "models" / "roles.toml")
-    banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
+    banlist_cfg = load_lint_rules_config(repo_root / "skill" / "models")
 
     sample_repo = tmp_path / "sample_app"
     # Note: src/sample_app/data/ MUST be scanned (anchored root /data/ exclusion only!).
@@ -84,7 +84,7 @@ def _write_repo(tmp_path: Path, files: dict[str, str]) -> Path:
 def test_scanner_enforces_per_file_require_parameters_and_data_collection(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     roles_cfg = load_roles_config(repo_root / "skill" / "models" / "roles.toml")
-    banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
+    banlist_cfg = load_lint_rules_config(repo_root / "skill" / "models")
     call = 'requests.post("https://openrouter.ai/api/v1/chat/completions", json=body)\n'
 
     # Another file mentioning require_parameters must not mask an unguarded client.
@@ -126,7 +126,7 @@ def test_scanner_enforces_per_file_require_parameters_and_data_collection(tmp_pa
 def test_scanner_handles_multiline_strings_raw_strings_yaml_and_extended_filetypes(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     roles_cfg = load_roles_config(repo_root / "skill" / "models" / "roles.toml")
-    banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
+    banlist_cfg = load_lint_rules_config(repo_root / "skill" / "models")
     banned_slug = "anthropic/claude-3-opus"
 
     # Go raw strings keep // inside backticks, while stripping comments after backticks.
@@ -182,7 +182,7 @@ def test_scanner_handles_multiline_strings_raw_strings_yaml_and_extended_filetyp
 def test_scanner_catches_unguarded_second_openrouter_call_in_same_file(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     roles_cfg = load_roles_config(repo_root / "skill" / "models" / "roles.toml")
-    banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
+    banlist_cfg = load_lint_rules_config(repo_root / "skill" / "models")
 
     root = tmp_path / "multi_repo"
     src_dir = root / "src"
@@ -208,9 +208,7 @@ def test_scanner_catches_unguarded_second_openrouter_call_in_same_file(tmp_path:
 
 def _scan(root: Path):
     models = Path(__file__).resolve().parents[1] / "skill" / "models"
-    return scan_repository(
-        root, load_roles_config(models / "roles.toml"), load_banlist_config(models / "banlist.toml")
-    )
+    return scan_repository(root, load_roles_config(models / "roles.toml"), load_lint_rules_config(models))
 
 
 def test_request_guards_and_report(tmp_path: Path) -> None:

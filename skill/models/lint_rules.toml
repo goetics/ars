@@ -1,66 +1,66 @@
-# Banned fossil and unpinned LLM slugs that coding agents and runtime configs must NEVER emit.
-# Enforced across external repositories via `uv run ars scan-repo <path>`.
+# Repository lint rules for stale, unpinned, or incompatible LLM slugs (`uv run ars scan-repo`).
+# Strictly independent of Legion runtime authorization (which uses positive [approvals]).
 
 schema_version = 1
-updated_utc = "2026-12-16"
+updated_utc = "2026-12-29"
 
-[[banned]]
+[[rules]]
 id = "gemini_legacy_1_2"
 pattern = '(?:google/)?gemini-(?:1\.[05]|2\.[05])-[A-Za-z0-9._-]+'
 severity = "banned"
 replacement = "deepseek/deepseek-v4.1-flash-1214 (bulk_structured_etl) or openai/gpt-6.1-terra (dense_chart_vision)"
 reason = "Fossil 2024-2025 Gemini slugs; google/gemini-2.5-flash and google/gemini-2.5-pro are retired from OpenRouter."
 
-[[banned]]
+[[rules]]
 id = "gemini_3_early_generations"
 pattern = '(?:google/)?gemini-3(?:\.[0-7])?-[A-Za-z0-9._-]+'
 severity = "banned"
 replacement = "google/gemini-3.8-flash or google/gemini-4-hydrogen"
 reason = "Superseded Gemini 3/3.1/3.5/3.7 checkpoints with lower tool/extraction recall than gemini-3.8-flash and Gemini 4."
 
-[[banned]]
+[[rules]]
 id = "openai_legacy_gpt35_gpt4_o_series"
 pattern = '(?:openai/)?(?:(?:chat)?(?:gpt-3\.5-turbo|gpt-4(?:\.[0-9]+|o|-turbo|-\d{4}|-vision)?)(?:-[A-Za-z0-9._-]+)?|(?:o1|o3|o4)-[A-Za-z0-9._-]+)|openai/(?:o1|o3|o4)'
 severity = "banned"
 replacement = "openai/gpt-6.1-terra or openai/gpt-6.2-sol"
 reason = "Fossil pre-GPT-6 OpenAI slugs with inferior multimodal schema adherence and stale cost/context limits."
 
-[[banned]]
+[[rules]]
 id = "openai_gpt5_non_cyber"
 pattern = '(?:openai/)?gpt-5(?:\.(?:[0-5]|6-(?!cyber(?:$|[^A-Za-z0-9._-]))[A-Za-z0-9._-]+))?(?:-[A-Za-z0-9._-]+)?'
 severity = "banned"
 replacement = "openai/gpt-6.1-terra or openai/gpt-6.2-sol"
 reason = "Superseded GPT-5 generation slugs (excluding gpt-5.6-cyber) replaced by the GPT-6.1/6.2 Terra/Sol/Astra lineup."
 
-[[banned]]
+[[rules]]
 id = "claude_legacy_3_and_4"
-pattern = '(?:anthropic/)?claude-(?:instant-[0-9.]+|2(?:\.[01])?|3(?:[.-][57])?-[A-Za-z0-9._-]+|(?:opus|sonnet|haiku)-(?:4(?:[.-][0-9A-Za-z._-]+)?|5(?![.-]5(?:$|[^0-9]))(?:[.-][0-9A-Za-z._-]+)?))'
+pattern = '(?:anthropic/)?claude-(?:instant-[0-9.]+|2(?:\.[01])?|3(?:[.-][57])?-[A-Za-z0-9._-]+|(?:opus|sonnet|haiku)-(?:4(?:[.-][0-9A-Za-z._-]+)?|5(?![.-][56](?:$|[^0-9]))(?:[.-][0-9A-Za-z._-]+)?))'
 severity = "banned"
-replacement = "anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5"
+replacement = "anthropic/claude-opus-5.6, anthropic/claude-opus-5.5, anthropic/claude-sonnet-5.6, anthropic/claude-sonnet-5.5, or anthropic/claude-haiku-5.5"
 reason = "Pre-5.5 Claude checkpoints (2.x, 3.x, 4.x, 5.0) superseded on quality, context window (1M), and cache economics."
 
-[[banned]]
+[[rules]]
 id = "deepseek_legacy_v2_v3_r1"
 pattern = '(?:deepseek/)?(?:deepseek-chat(?:-v3(?:[.-][0-9A-Za-z._-]+)?)?|deepseek-reasoner|deepseek-r1(?:-[A-Za-z0-9._-]+)?|deepseek-v3(?:\.[0-9A-Za-z._-]+)?)'
 severity = "banned"
 replacement = "deepseek/deepseek-v4.1-flash-1214 or deepseek/deepseek-v4-pro-0813"
 reason = "Legacy DeepSeek V3/R1 checkpoints lacking V4.1 multimodal input and strict tool/JSON schema reliability."
 
-[[banned]]
+[[rules]]
 id = "deepseek_v41_flash_batch_no_schema"
 pattern = '(?:deepseek/)?deepseek-v4\.1-flash-1214:batch'
 severity = "banned"
 replacement = "deepseek/deepseek-v4.1-flash-1214"
 reason = "OpenRouter :batch endpoint for deepseek-v4.1-flash-1214 lacks structured_outputs support."
 
-[[banned]]
+[[rules]]
 id = "deepseek_v4_unpinned_or_old_snapshot"
 pattern = '(?:deepseek/)?(?:deepseek-v4\.1-flash(?:-1017)?|deepseek-v4-pro|deepseek-v4-flash(?:-0731|-vision-exp)?)'
 severity = "unpinned"
 replacement = "deepseek/deepseek-v4.1-flash-1214 or deepseek/deepseek-v4-pro-0813"
 reason = "Unpinned floating alias or older V4 snapshot; pin -1214 (flash) or -0813 (pro) for reproducible evals."
 
-[[banned]]
+[[rules]]
 id = "typesafe_jev_floating_latest"
 pattern = '(?:typesafe/)?jev-latest'
 severity = "unpinned"

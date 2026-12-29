@@ -21,8 +21,8 @@ def _copy_minimal_repo(src_root: Path, dst_root: Path) -> None:
     dst_skill.mkdir()
     shutil.copy2(src_root / "skill" / "SKILL.md", dst_skill / "SKILL.md")
     (dst_skill / "models").mkdir()
-    shutil.copy2(src_root / "skill" / "models" / "roles.toml", dst_skill / "models" / "roles.toml")
-    shutil.copy2(src_root / "skill" / "models" / "banlist.toml", dst_skill / "models" / "banlist.toml")
+    for model_file in ("roles.toml", "models.toml", "matrix.toml", "lint_rules.toml"):
+        shutil.copy2(src_root / "skill" / "models" / model_file, dst_skill / "models" / model_file)
     if (src_root / "snapshots" / "provider_snapshot.json").is_file():
         (dst_root / "snapshots").mkdir()
         shutil.copy2(
@@ -96,7 +96,7 @@ def test_validator_catches_banned_role_slug_and_secret_or_host_leakage(tmp_path:
 
     report = validate_repository(tmp_path, require_snapshot=False)
     assert not report.ok
-    assert any("violates banlist rule" in err for err in report.errors)
+    assert any("violates lint rule" in err for err in report.errors)
     assert any("openrouter_or_openai_key" in err for err in report.errors)
     assert any("user_home_path" in err for err in report.errors)
     assert any("non-example email" in err for err in report.errors)
@@ -247,3 +247,27 @@ def test_references_exempt_from_line_budget_but_still_leak_scanned(tmp_path: Pat
     assert any(
         "references/research_notes.md" in err and "openrouter_or_openai_key" in err for err in rep.errors
     )
+
+
+def test_validator_supports_legacy_banlist_fallback_with_deprecation_warning(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    _copy_minimal_repo(repo_root, tmp_path)
+    models_dir = tmp_path / "skill" / "models"
+    skill_md = tmp_path / "skill" / "SKILL.md"
+
+    # Convert to legacy-only banlist.toml and point SKILL.md to models/banlist.toml.
+    (models_dir / "lint_rules.toml").unlink()
+    (models_dir / "banlist.toml").write_text(
+        'schema_version = 1\nupdated_utc = "2026-12-16"\n'
+        '[[banned]]\nid = "legacy"\npattern = "fossil-model"\nseverity = "banned"\n'
+        'replacement = "current"\nreason = "retired"\n',
+        encoding="utf-8",
+    )
+    skill_md.write_text(
+        skill_md.read_text(encoding="utf-8").replace("models/lint_rules.toml", "models/banlist.toml"),
+        encoding="utf-8",
+    )
+
+    rep = validate_repository(tmp_path, require_snapshot=False)
+    assert rep.ok, rep.errors
+    assert any("deprecated" in w and "lint_rules.toml" in w for w in rep.warnings)

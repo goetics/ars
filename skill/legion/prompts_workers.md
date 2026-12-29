@@ -45,7 +45,7 @@ Read ONLY `SPEC.md` lines `<A-B>` and the public contract stubs in `<stub-paths>
 ## 3. Independent Cold-Context Code Review Prompt (`legion_code_reviewer`)
 
 ```text
-Act as an independent Code Reviewer (`roles.legion_code_reviewer`). Always review in a fresh cold context without builder history. Require cross-family independence only for `ADVERSARIAL_REVIEW`, `high-assurance` `CODE_REVIEW`, and LLM-judge audits. Prefer it elsewhere. `legion route` does not enforce it for `standard` `CODE_REVIEW`.
+Act as an independent Code Reviewer (`roles.legion_code_reviewer`). Always review in a fresh cold context without builder history. Require cross-family + non-shared lineage independence for `ADVERSARIAL_REVIEW`, `high-assurance` `CODE_REVIEW`, and LLM-judge audits; prefer verified cross-lineage elsewhere. Do NOT read or access `.git/*` paths (including `.git/HEAD`); inspect tracked source files only.
 Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), `git diff <base>` across `owned_paths` + `test_paths`, `Gate G1` output, and `OUTPUT_PATH` (`<e.g., .state/legion/<cid>/reviews/NN-<slug>.md or /tmp/reviews/...>`).
 
 1. Challenge both the code and its underlying assumptions:

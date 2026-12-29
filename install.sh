@@ -15,8 +15,9 @@ Options:
   --check           Verify installation without making changes
   --uninstall       Remove managed symlink(s) and CLI tool
   --force           Replace existing symlink pointing elsewhere (never overwrites real directories)
-  --target <dir>    Override target skills directory (repeatable; default: ~/.agents/skills)
+  --target <dir>    Override target skills directory (repeatable; default: ~/.agents/skills + detected harnesses)
   --all             Target all standard harness directories (~/.agents, ~/.claude, ~/.codex, ~/.config/omp)
+  --no-detect       Do not auto-detect claude/codex/omp binaries; target ~/.agents/skills only
   --no-cli          Manage only the skill symlink(s); skip uv tool CLI install/check/uninstall
   -h, --help        Show this help message
 EOF
@@ -70,6 +71,7 @@ fi
 MODE="install"
 FORCE=0
 NO_CLI=0
+NO_DETECT=0
 USE_ALL=0
 TARGETS=()
 
@@ -97,6 +99,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --all)
       USE_ALL=1
+      shift
+      ;;
+    --no-detect)
+      NO_DETECT=1
       shift
       ;;
     --no-cli)
@@ -129,6 +135,19 @@ if [[ "$USE_ALL" -eq 1 ]]; then
   )
 elif [[ ${#TARGETS[@]} -eq 0 ]]; then
   TARGETS=("${HOME}/.agents/skills")
+  if [[ "$NO_DETECT" -ne 1 ]]; then
+    if [[ "$MODE" == "uninstall" ]]; then
+      for std_dir in "${HOME}/.claude/skills" "${HOME}/.codex/skills" "${HOME}/.config/omp/skills"; do
+        if [[ -L "${std_dir}/${SKILL_NAME}" ]]; then
+          TARGETS+=("$std_dir")
+        fi
+      done
+    else
+      command -v claude >/dev/null 2>&1 && TARGETS+=("${HOME}/.claude/skills")
+      command -v codex >/dev/null 2>&1 && TARGETS+=("${HOME}/.codex/skills")
+      command -v omp >/dev/null 2>&1 && TARGETS+=("${HOME}/.config/omp/skills")
+    fi
+  fi
 fi
 
 install_one_target() {

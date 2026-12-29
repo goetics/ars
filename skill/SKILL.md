@@ -16,7 +16,8 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Current Agent Task | Read Only |
 |---|---|
 | Choose an LLM slug, effort tier, fallback, or OpenRouter provider guard | [models/roles.toml](models/roles.toml) |
-| Check deprecated/unpinned fossil slugs before writing configs or tests | [models/banlist.toml](models/banlist.toml) |
+| Look up canonical model identity, provenance, or ordered variant/version ladders | [models/models.toml](models/models.toml), [models/matrix.toml](models/matrix.toml) |
+| Check deprecated/unpinned lint rules before writing repo configs or tests | [models/lint_rules.toml](models/lint_rules.toml) |
 
 ## 2. System & Harness Blueprints
 
@@ -70,7 +71,7 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 
 ## Non-Negotiable Baseline Rules
 
-1. **Bind to role slots, never raw slugs:** Resolve models via [models/roles.toml](models/roles.toml) and verify zero matches in [models/banlist.toml](models/banlist.toml).
+1. **Bind to role slots, never raw slugs:** Resolve models via [models/roles.toml](models/roles.toml) and verify zero matches in [models/lint_rules.toml](models/lint_rules.toml).
 2. **Require OpenRouter parameter enforcement:** Every OpenRouter call sends `provider.data_collection = "deny"`; any call sending `response_format` also sends `provider.require_parameters = true`. See [request boundaries](patterns/structured_extraction.md#request-boundaries).
 3. **Never route OCR or JSON judgment to `image_gen_assets`:** `google/gemini-nano-banana-*` is an asset generator (`-3` lacks `structured_outputs`); use `dense_chart_vision`.
 4. **Review independence.** Always review in a fresh cold context without builder history. Require cross-family independence only for `ADVERSARIAL_REVIEW`, `high-assurance` `CODE_REVIEW`, and LLM-judge audits. Prefer it elsewhere. `legion route` does not enforce it for `standard` `CODE_REVIEW`.

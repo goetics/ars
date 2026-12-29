@@ -98,11 +98,39 @@ ROLE_SPEC_KEYS: frozenset[str] = frozenset(
         "forbid_ocr_and_judgment",
         "cross_family_preferred",
         "cross_family_of",
+        "supported_efforts",
+        "variant_floor",
+        "variant_ceiling",
     }
 )
 BANLIST_ROOT_KEYS: frozenset[str] = frozenset({"schema_version", "updated_utc", "banned", "drift_findings"})
+LINT_RULES_ROOT_KEYS: frozenset[str] = frozenset(
+    {"schema_version", "updated_utc", "rules", "banned", "drift_findings", "mandatory_prohibitions"}
+)
 BAN_RULE_KEYS: frozenset[str] = frozenset({"id", "pattern", "severity", "replacement", "reason"})
 DRIFT_NOTE_KEYS: frozenset[str] = frozenset({"repo", "location", "slugs", "issue"})
+MODEL_REGISTRY_ROOT_KEYS: frozenset[str] = frozenset({"schema_version", "updated_utc", "models"})
+MODEL_ENTRY_KEYS: frozenset[str] = frozenset(
+    {
+        "vendor",
+        "family",
+        "variant",
+        "version",
+        "lineage",
+        "base_model",
+        "status",
+        "aliases",
+        "incompatibilities",
+    }
+)
+MATRIX_ROOT_KEYS: frozenset[str] = frozenset({"schema_version", "updated_utc", "families"})
+FAMILY_MATRIX_KEYS: frozenset[str] = frozenset({"variants", "versions", "unvarianted_versions"})
+
+
+class ModelStatus(StrEnum):
+    ACTIVE = "active"
+    DEPRECATED = "deprecated"
+    RETIRED = "retired"
 
 
 class BanSeverity(StrEnum):
@@ -143,6 +171,9 @@ class RoleSpec:
     agy_harness_first: bool | None = None
     direct_model: str | None = None
     direct_endpoint: str | None = None
+    supported_efforts: tuple[str, ...] = ()
+    variant_floor: str | None = None
+    variant_ceiling: str | None = None
 
 
 @dataclass(frozen=True)
@@ -198,6 +229,46 @@ class BanlistConfig:
     updated_utc: str
     rules: tuple[BanRule, ...]
     drift_findings: tuple[DriftNote, ...]
+    mandatory_prohibitions: tuple[str, ...] = ()
+    used_legacy_banlist_fallback: bool = False
+    deprecation_warning: str | None = None
+
+
+@dataclass(frozen=True)
+class ModelRegistryEntry:
+    model: str
+    vendor: str
+    family: str
+    variant: str | None
+    version: str
+    lineage: str | None
+    base_model: str | None
+    status: ModelStatus
+    aliases: tuple[str, ...] = ()
+    incompatibilities: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ModelRegistryConfig:
+    schema_version: int
+    updated_utc: str
+    models: dict[str, ModelRegistryEntry]
+    alias_index: dict[str, str]
+
+
+@dataclass(frozen=True)
+class FamilyMatrix:
+    family: str
+    variants: tuple[str, ...]
+    versions: dict[str, tuple[str, ...]]
+    unvarianted_versions: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ModelMatrixConfig:
+    schema_version: int
+    updated_utc: str
+    families: dict[str, FamilyMatrix]
 
 
 @dataclass(frozen=True)
@@ -444,7 +515,16 @@ def load_roles_config(path: Path) -> RolesConfig:
             agy_harness_first=agy_harness_raw,
             direct_model=_optional_str(entry, "direct_model", ctx),
             direct_endpoint=_optional_str(entry, "direct_endpoint", ctx),
+            supported_efforts=_optional_str_tuple(entry, "supported_efforts", ctx),
+            variant_floor=_optional_str(entry, "variant_floor", ctx),
+            variant_ceiling=_optional_str(entry, "variant_ceiling", ctx),
         )
+        sup_eff = roles[role_name].supported_efforts
+        for eff in sup_eff:
+            if eff not in VALID_EFFORTS:
+                raise ValueError(f"{ctx}.supported_efforts contains invalid effort {eff!r}")
+        if sup_eff and effort not in sup_eff:
+            raise ValueError(f"{ctx}.effort {effort!r} is not in supported_efforts {sup_eff!r}")
 
     return RolesConfig(
         schema_version=1,
@@ -458,27 +538,35 @@ def load_roles_config(path: Path) -> RolesConfig:
     )
 
 
-def load_banlist_config(path: Path) -> BanlistConfig:
+def _parse_lint_rules_file(
+    path: Path,
+    *,
+    used_legacy_fallback: bool = False,
+    deprecation_warning: str | None = None,
+) -> BanlistConfig:
+    label = path.name
     raw: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
-    _reject_unknown_keys(raw, BANLIST_ROOT_KEYS, "banlist.toml")
+    _reject_unknown_keys(raw, LINT_RULES_ROOT_KEYS, label)
     schema_version = raw.get("schema_version")
     if schema_version != 1:
-        raise ValueError(f"banlist.toml schema_version must be 1, got {schema_version!r}")
-    updated_utc = _require_str(raw, "updated_utc", "banlist")
-    banned_list = raw.get("banned")
-    if not isinstance(banned_list, list) or not banned_list:
-        raise ValueError("banlist.toml [[banned]] must contain at least one rule")
+        raise ValueError(f"{label} schema_version must be 1, got {schema_version!r}")
+    updated_utc = _require_str(raw, "updated_utc", label)
+    if "rules" in raw and "banned" in raw:
+        raise ValueError(f"{label} cannot mix [[rules]] and legacy [[banned]] in the same file")
+    rule_list = raw.get("rules") if "rules" in raw else raw.get("banned")
+    if not isinstance(rule_list, list) or not rule_list:
+        raise ValueError(f"{label} [[rules]] (or legacy [[banned]]) must contain at least one rule")
 
     seen_ids: set[str] = set()
     rules: list[BanRule] = []
-    for idx, item in enumerate(banned_list):
+    for idx, item in enumerate(rule_list):
         if not isinstance(item, dict):
-            raise TypeError(f"banlist.banned[{idx}] must be a table")
-        ctx = f"banlist.banned[{idx}]"
+            raise TypeError(f"{label}.rules[{idx}] must be a table")
+        ctx = f"{label}.rules[{idx}]"
         _reject_unknown_keys(item, BAN_RULE_KEYS, ctx)
         rule_id = _require_str(item, "id", ctx)
         if rule_id in seen_ids:
-            raise ValueError(f"duplicate banlist rule id {rule_id!r}")
+            raise ValueError(f"duplicate lint rule id {rule_id!r}")
         seen_ids.add(rule_id)
         pattern = _require_str(item, "pattern", ctx)
         try:
@@ -503,12 +591,12 @@ def load_banlist_config(path: Path) -> BanlistConfig:
 
     findings_raw = raw.get("drift_findings", [])
     if not isinstance(findings_raw, list):
-        raise TypeError("banlist.toml drift_findings must be a list of tables")
+        raise TypeError(f"{label} drift_findings must be a list of tables")
     drift_notes: list[DriftNote] = []
     for idx, item in enumerate(findings_raw):
         if not isinstance(item, dict):
-            raise TypeError(f"banlist.drift_findings[{idx}] must be a table")
-        ctx = f"banlist.drift_findings[{idx}]"
+            raise TypeError(f"{label}.drift_findings[{idx}] must be a table")
+        ctx = f"{label}.drift_findings[{idx}]"
         _reject_unknown_keys(item, DRIFT_NOTE_KEYS, ctx)
         drift_notes.append(
             DriftNote(
@@ -519,12 +607,178 @@ def load_banlist_config(path: Path) -> BanlistConfig:
             )
         )
 
+    prohibitions = _optional_str_tuple(raw, "mandatory_prohibitions", label)
     return BanlistConfig(
         schema_version=1,
         updated_utc=updated_utc,
         rules=tuple(rules),
         drift_findings=tuple(drift_notes),
+        mandatory_prohibitions=prohibitions,
+        used_legacy_banlist_fallback=used_legacy_fallback,
+        deprecation_warning=deprecation_warning,
     )
+
+
+def load_lint_rules_config(path_or_dir: Path) -> BanlistConfig:
+    """Load lint_rules.toml, preferring it over deprecated banlist.toml fallback."""
+    if path_or_dir.is_dir():
+        lint_path = path_or_dir / "lint_rules.toml"
+        if lint_path.is_file():
+            return _parse_lint_rules_file(lint_path)
+        legacy_path = path_or_dir / "banlist.toml"
+        if legacy_path.is_file():
+            warn = (
+                "models/banlist.toml is deprecated and will be removed after this transition release; "
+                "migrate to models/lint_rules.toml"
+            )
+            return _parse_lint_rules_file(
+                legacy_path,
+                used_legacy_fallback=True,
+                deprecation_warning=warn,
+            )
+        raise FileNotFoundError(f"missing lint_rules.toml (or deprecated banlist.toml) in {path_or_dir}")
+    return _parse_lint_rules_file(path_or_dir)
+
+
+def load_banlist_config(path: Path) -> BanlistConfig:
+    """Deprecated compatibility alias for load_lint_rules_config."""
+    return load_lint_rules_config(path)
+
+
+def load_model_registry(path: Path) -> ModelRegistryConfig:
+    raw: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
+    _reject_unknown_keys(raw, MODEL_REGISTRY_ROOT_KEYS, "models.toml")
+    if raw.get("schema_version") != 1:
+        raise ValueError(f"models.toml schema_version must be 1, got {raw.get('schema_version')!r}")
+    updated_utc = _require_str(raw, "updated_utc", "models.toml")
+    models_table = raw.get("models")
+    if not isinstance(models_table, dict) or not models_table:
+        raise ValueError("models.toml [models] must contain at least one canonical model")
+
+    models: dict[str, ModelRegistryEntry] = {}
+    alias_index: dict[str, str] = {}
+    for canonical_id, entry in models_table.items():
+        if not isinstance(canonical_id, str) or not canonical_id.strip():
+            raise ValueError("models.toml model key must be a non-empty string")
+        if not isinstance(entry, dict):
+            raise TypeError(f"models.{canonical_id} must be a TOML table")
+        ctx = f"models.{canonical_id}"
+        _reject_unknown_keys(entry, MODEL_ENTRY_KEYS, ctx)
+        status_raw = _require_str(entry, "status", ctx)
+        try:
+            status = ModelStatus(status_raw)
+        except ValueError as err:
+            raise ValueError(f"{ctx}.status unknown value {status_raw!r}") from err
+        aliases = _optional_str_tuple(entry, "aliases", ctx)
+        incompatibilities = _optional_str_tuple(entry, "incompatibilities", ctx)
+        rec = ModelRegistryEntry(
+            model=canonical_id,
+            vendor=_require_str(entry, "vendor", ctx),
+            family=_require_str(entry, "family", ctx),
+            variant=_optional_str(entry, "variant", ctx),
+            version=_require_str(entry, "version", ctx),
+            lineage=_optional_str(entry, "lineage", ctx),
+            base_model=_optional_str(entry, "base_model", ctx),
+            status=status,
+            aliases=aliases,
+            incompatibilities=incompatibilities,
+        )
+        models[canonical_id] = rec
+        for alias in aliases:
+            if alias in models_table:
+                raise ValueError(
+                    f"alias {alias!r} on model {canonical_id!r} collides with canonical model ID {alias!r}"
+                )
+            if alias in alias_index and alias_index[alias] != canonical_id:
+                raise ValueError(
+                    f"duplicate alias {alias!r} maps to both {alias_index[alias]!r} and {canonical_id!r}"
+                )
+            alias_index[alias] = canonical_id
+
+    return ModelRegistryConfig(
+        schema_version=1,
+        updated_utc=updated_utc,
+        models=models,
+        alias_index=alias_index,
+    )
+
+
+def load_model_matrix(
+    path: Path,
+    *,
+    registry: ModelRegistryConfig | None = None,
+) -> ModelMatrixConfig:
+    raw: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
+    _reject_unknown_keys(raw, MATRIX_ROOT_KEYS, "matrix.toml")
+    if raw.get("schema_version") != 1:
+        raise ValueError(f"matrix.toml schema_version must be 1, got {raw.get('schema_version')!r}")
+    updated_utc = _require_str(raw, "updated_utc", "matrix.toml")
+    families_table = raw.get("families")
+    if not isinstance(families_table, dict) or not families_table:
+        raise ValueError("matrix.toml [families] must contain at least one family")
+
+    families: dict[str, FamilyMatrix] = {}
+    for fam_name, entry in families_table.items():
+        if not isinstance(entry, dict):
+            raise TypeError(f"families.{fam_name} must be a TOML table")
+        ctx = f"families.{fam_name}"
+        _reject_unknown_keys(entry, FAMILY_MATRIX_KEYS, ctx)
+        variants = _require_str_tuple(entry, "variants", ctx)
+        if len(set(variants)) != len(variants):
+            raise ValueError(f"{ctx}.variants contains duplicate entries")
+        versions_raw = entry.get("versions", {})
+        if not isinstance(versions_raw, dict):
+            raise TypeError(f"{ctx}.versions must be a TOML table")
+        versions: dict[str, tuple[str, ...]] = {}
+        for var in variants:
+            ver_list = _require_str_tuple(versions_raw, var, f"{ctx}.versions")
+            if not ver_list:
+                raise ValueError(f"{ctx}.versions.{var} must be non-empty")
+            if len(set(ver_list)) != len(ver_list):
+                raise ValueError(f"{ctx}.versions.{var} contains duplicate entries")
+            if registry is not None:
+                for mid in ver_list:
+                    rec = registry.models.get(mid)
+                    if rec is None:
+                        raise ValueError(f"{ctx}.versions.{var} references unknown model {mid!r}")
+                    if rec.family != fam_name:
+                        raise ValueError(
+                            f"{ctx}.versions.{var} model {mid!r} belongs to family {rec.family!r}, expected {fam_name!r}"
+                        )
+                    if rec.variant != var:
+                        raise ValueError(
+                            f"{ctx}.versions.{var} model {mid!r} has variant {rec.variant!r}, expected {var!r}"
+                        )
+            versions[var] = ver_list
+        extra_vars = set(versions_raw) - set(variants)
+        if extra_vars:
+            raise ValueError(f"{ctx}.versions contains unlisted variants: {sorted(extra_vars)}")
+        unvarianted = _optional_str_tuple(entry, "unvarianted_versions", ctx)
+        if len(set(unvarianted)) != len(unvarianted):
+            raise ValueError(f"{ctx}.unvarianted_versions contains duplicate entries")
+        if not variants and not unvarianted:
+            raise ValueError(f"{ctx} must specify variants or unvarianted_versions")
+        if registry is not None:
+            for mid in unvarianted:
+                rec = registry.models.get(mid)
+                if rec is None:
+                    raise ValueError(f"{ctx}.unvarianted_versions references unknown model {mid!r}")
+                if rec.family != fam_name:
+                    raise ValueError(
+                        f"{ctx}.unvarianted_versions model {mid!r} belongs to family {rec.family!r}, expected {fam_name!r}"
+                    )
+                if rec.variant is not None:
+                    raise ValueError(
+                        f"{ctx}.unvarianted_versions model {mid!r} has variant {rec.variant!r}, expected None"
+                    )
+        families[fam_name] = FamilyMatrix(
+            family=fam_name,
+            variants=variants,
+            versions=versions,
+            unvarianted_versions=unvarianted,
+        )
+
+    return ModelMatrixConfig(schema_version=1, updated_utc=updated_utc, families=families)
 
 
 def _token_price_to_per_1m(raw_val: Any) -> float:

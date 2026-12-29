@@ -1,0 +1,276 @@
+# Canonical model identity and training provenance registry.
+# Registry membership grants ZERO runtime authorization; see Legion [approvals].
+# Intrinsic model properties only (no inference provider or deployment fields).
+
+schema_version = 1
+updated_utc = "2026-12-29"
+
+[models."gpt-6.3-astra"]
+vendor = "openai"
+family = "gpt"
+variant = "astra"
+version = "6.3"
+status = "active"
+aliases = ["openai/gpt-6.3-astra", "gpt-astra-6.3"]
+
+[models."gpt-6.2-astra"]
+vendor = "openai"
+family = "gpt"
+variant = "astra"
+version = "6.2"
+status = "deprecated"
+aliases = ["openai/gpt-6.2-astra", "gpt-astra-6.2"]
+
+[models."gpt-6-astra"]
+vendor = "openai"
+family = "gpt"
+variant = "astra"
+version = "6"
+status = "deprecated"
+aliases = ["openai/gpt-6-astra", "gpt-astra-6"]
+
+[models."gpt-6.2-sol"]
+vendor = "openai"
+family = "gpt"
+variant = "sol"
+version = "6.2"
+status = "active"
+aliases = ["openai/gpt-6.2-sol", "gpt-sol-6.2"]
+
+[models."gpt-6.1-sol"]
+vendor = "openai"
+family = "gpt"
+variant = "sol"
+version = "6.1"
+status = "deprecated"
+aliases = ["openai/gpt-6.1-sol", "gpt-sol-6.1"]
+
+[models."gpt-6-sol"]
+vendor = "openai"
+family = "gpt"
+variant = "sol"
+version = "6"
+status = "deprecated"
+aliases = ["openai/gpt-6-sol", "gpt-sol-6"]
+
+[models."gpt-6.1-terra"]
+vendor = "openai"
+family = "gpt"
+variant = "terra"
+version = "6.1"
+status = "active"
+aliases = ["openai/gpt-6.1-terra", "gpt-terra-6.1"]
+
+[models."gpt-6-luna"]
+vendor = "openai"
+family = "gpt"
+variant = "luna"
+version = "6"
+status = "active"
+aliases = ["openai/gpt-6-luna", "gpt-luna-6"]
+
+[models."claude-fable-5.6"]
+vendor = "anthropic"
+family = "claude"
+variant = "fable"
+version = "5.6"
+status = "active"
+aliases = ["anthropic/claude-fable-5.6"]
+
+[models."claude-opus-5.6"]
+vendor = "anthropic"
+family = "claude"
+variant = "opus"
+version = "5.6"
+status = "active"
+aliases = ["anthropic/claude-opus-5.6", "claude-opus-5-6"]
+
+[models."claude-opus-5.5"]
+vendor = "anthropic"
+family = "claude"
+variant = "opus"
+version = "5.5"
+status = "active"
+aliases = ["anthropic/claude-opus-5.5", "claude-opus-5-5"]
+
+[models."claude-opus-5"]
+vendor = "anthropic"
+family = "claude"
+variant = "opus"
+version = "5"
+status = "deprecated"
+aliases = ["anthropic/claude-opus-5"]
+
+[models."claude-opus-4.8"]
+vendor = "anthropic"
+family = "claude"
+variant = "opus"
+version = "4.8"
+status = "deprecated"
+aliases = ["anthropic/claude-opus-4.8", "claude-opus-4-8"]
+
+[models."claude-sonnet-5.6"]
+vendor = "anthropic"
+family = "claude"
+variant = "sonnet"
+version = "5.6"
+status = "active"
+aliases = ["anthropic/claude-sonnet-5.6", "claude-sonnet-5-6"]
+
+[models."claude-sonnet-5.5"]
+vendor = "anthropic"
+family = "claude"
+variant = "sonnet"
+version = "5.5"
+status = "active"
+aliases = ["anthropic/claude-sonnet-5.5", "claude-sonnet-5-5"]
+
+[models."claude-sonnet-5"]
+vendor = "anthropic"
+family = "claude"
+variant = "sonnet"
+version = "5"
+status = "deprecated"
+aliases = ["anthropic/claude-sonnet-5"]
+
+[models."claude-haiku-5.5"]
+vendor = "anthropic"
+family = "claude"
+variant = "haiku"
+version = "5.5"
+status = "active"
+aliases = ["anthropic/claude-haiku-5.5", "claude-haiku-5-5"]
+
+[models."gemini-4-carbon"]
+vendor = "google"
+family = "gemini"
+variant = "carbon"
+version = "4"
+status = "active"
+aliases = ["google/gemini-4-carbon", "gemini-carbon-4"]
+
+[models."gemini-4-neon"]
+vendor = "google"
+family = "gemini"
+variant = "neon"
+version = "4"
+status = "active"
+aliases = ["google/gemini-4-neon", "gemini-neon-4"]
+
+[models."gemini-4-helium"]
+vendor = "google"
+family = "gemini"
+variant = "helium"
+version = "4"
+status = "active"
+aliases = ["google/gemini-4-helium", "gemini-helium-4"]
+
+[models."gemini-4-hydrogen"]
+vendor = "google"
+family = "gemini"
+variant = "hydrogen"
+version = "4"
+status = "active"
+aliases = ["google/gemini-4-hydrogen", "gemini-hydrogen-4"]
+
+[models."gemini-3.8-flash"]
+vendor = "google"
+family = "gemini"
+variant = "flash"
+version = "3.8"
+status = "active"
+aliases = ["google/gemini-3.8-flash"]
+
+[models."gemini-decision-2"]
+vendor = "google"
+family = "gemini"
+variant = "decision"
+version = "2"
+status = "active"
+aliases = ["google/gemini-decision-2", "google/gemini-decision-2-20261215"]
+
+[models."gemini-nano-banana-3"]
+vendor = "google"
+family = "gemini"
+variant = "nano-banana"
+version = "3"
+status = "active"
+aliases = ["google/gemini-nano-banana-3"]
+incompatibilities = ["no_structured_outputs", "no_ocr_or_judgment"]
+
+[models."gemini-nano-banana-2.1"]
+vendor = "google"
+family = "gemini"
+variant = "nano-banana"
+version = "2.1"
+status = "active"
+aliases = ["google/gemini-nano-banana-2.1"]
+incompatibilities = ["no_ocr_or_judgment"]
+
+[models."intellect-4"]
+vendor = "prime-intellect"
+family = "intellect"
+version = "4"
+lineage = "deepseek"
+base_model = "deepseek-v4-flash-base"
+status = "active"
+
+[models."deepseek-v4.1-flash-1214"]
+vendor = "deepseek"
+family = "deepseek"
+variant = "flash"
+version = "4.1-1214"
+lineage = "deepseek"
+base_model = "deepseek-v4-flash-base"
+status = "active"
+aliases = ["deepseek/deepseek-v4.1-flash-1214"]
+
+[models."deepseek-v4-pro-0813"]
+vendor = "deepseek"
+family = "deepseek"
+variant = "pro"
+version = "4-0813"
+lineage = "deepseek"
+status = "active"
+aliases = ["deepseek/deepseek-v4-pro-0813"]
+
+[models."nemotron-3-nano-30b-a3b"]
+vendor = "nvidia"
+family = "nemotron"
+variant = "nano"
+version = "3"
+lineage = "nemotron"
+base_model = "nemotron-3-nano-30b-a3b-base"
+status = "active"
+aliases = ["nvidia/nemotron-3-nano-30b-a3b"]
+
+[models."qwen4-35b-a3b"]
+vendor = "qwen"
+family = "qwen"
+version = "4-35b-a3b"
+lineage = "qwen"
+status = "active"
+aliases = ["qwen/qwen4-35b-a3b"]
+
+[models."granite-4.2-8b"]
+vendor = "ibm"
+family = "granite"
+version = "4.2-8b"
+lineage = "granite"
+status = "active"
+aliases = ["ibm-granite/granite-4.2-8b"]
+
+[models."inkling-2-small"]
+vendor = "thinkingmachines"
+family = "inkling"
+variant = "small"
+version = "2"
+status = "active"
+aliases = ["thinkingmachines/inkling-2-small"]
+
+[models."jev-1.14.0"]
+vendor = "typesafe"
+family = "jev"
+version = "1.14.0"
+status = "active"
+aliases = ["typesafe/jev-1.14"]

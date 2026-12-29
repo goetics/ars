@@ -9,6 +9,9 @@ import pytest
 
 from ars.catalog import (
     load_banlist_config,
+    load_lint_rules_config,
+    load_model_matrix,
+    load_model_registry,
     load_provider_snapshot,
     load_roles_config,
     parse_openrouter_catalog,
@@ -261,7 +264,7 @@ def test_cli_sync_models_from_source_file(tmp_path: Path, capsys: pytest.Capture
 )
 def test_banlist_catches_fossil_variants_without_flagging_code_identifiers(slug: str) -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
+    banlist_cfg = load_lint_rules_config(repo_root / "skill" / "models")
     assert any(rule.compiled.search(slug) for rule in banlist_cfg.rules), slug
     assert not any(rule.compiled.search("x = o1 + o3") for rule in banlist_cfg.rules)
     assert not any(rule.compiled.search("openai/gpt-5.6-cyber") for rule in banlist_cfg.rules)
@@ -318,3 +321,105 @@ def test_banlist_without_drift_findings(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert load_banlist_config(path).drift_findings == ()
+
+
+def test_lint_rules_prefers_new_file_and_warns_on_legacy_banlist_fallback(tmp_path: Path) -> None:
+    legacy = tmp_path / "banlist.toml"
+    legacy.write_text(
+        'schema_version = 1\nupdated_utc = "2026-12-16"\n'
+        '[[banned]]\nid = "legacy"\npattern = "legacy"\nseverity = "banned"\n'
+        'replacement = "current"\nreason = "retired"\n',
+        encoding="utf-8",
+    )
+    fallback_cfg = load_lint_rules_config(tmp_path)
+    assert fallback_cfg.used_legacy_banlist_fallback is True
+    assert fallback_cfg.deprecation_warning is not None
+    assert "lint_rules.toml" in fallback_cfg.deprecation_warning
+
+    new_file = tmp_path / "lint_rules.toml"
+    new_file.write_text(
+        'schema_version = 1\nupdated_utc = "2026-12-29"\n'
+        '[[rules]]\nid = "fresh"\npattern = "fresh"\nseverity = "unpinned"\n'
+        'replacement = "pinned"\nreason = "pin"\n',
+        encoding="utf-8",
+    )
+    preferred_cfg = load_lint_rules_config(tmp_path)
+    assert preferred_cfg.used_legacy_banlist_fallback is False
+    assert preferred_cfg.deprecation_warning is None
+    assert [r.rule_id for r in preferred_cfg.rules] == ["fresh"]
+
+
+def test_model_registry_and_matrix_validation() -> None:
+    models_dir = Path(__file__).resolve().parents[1] / "skill" / "models"
+    registry = load_model_registry(models_dir / "models.toml")
+    matrix = load_model_matrix(models_dir / "matrix.toml", registry=registry)
+    assert registry.models["intellect-4"].variant is None
+    assert registry.models["intellect-4"].lineage == "deepseek"
+    assert registry.models["intellect-4"].base_model == "deepseek-v4-flash-base"
+    assert registry.models["nemotron-3-nano-30b-a3b"].lineage == "nemotron"
+    assert registry.alias_index["openai/gpt-6.2-sol"] == "gpt-6.2-sol"
+    assert matrix.families["gpt"].variants == ("astra", "sol", "terra", "luna")
+    assert "claude-opus-4.8" in matrix.families["claude"].versions["opus"]
+
+    # Negative controls: active Claude 5.5 and 5.6 models must not trigger legacy lint rules.
+    lint_cfg = load_lint_rules_config(models_dir)
+    for active_slug in (
+        "anthropic/claude-opus-5.6",
+        "claude-opus-5.6",
+        "anthropic/claude-sonnet-5.6",
+        "claude-sonnet-5.6",
+        "anthropic/claude-opus-5.5",
+        "anthropic/claude-sonnet-5.5",
+    ):
+        assert not any(rule.compiled.search(active_slug) for rule in lint_cfg.rules), active_slug
+
+
+def test_registry_matrix_and_lint_rules_reject_malformed_inputs(tmp_path: Path) -> None:
+    models_dir = Path(__file__).resolve().parents[1] / "skill" / "models"
+    registry = load_model_registry(models_dir / "models.toml")
+
+    # Mixed [[rules]] + [[banned]] must fail explicitly.
+    mixed = tmp_path / "lint_rules.toml"
+    mixed.write_text(
+        'schema_version = 1\nupdated_utc = "2026-12-29"\n'
+        '[[rules]]\nid = "a"\npattern = "a"\nseverity = "banned"\nreplacement = "b"\nreason = "r"\n'
+        '[[banned]]\nid = "c"\npattern = "c"\nseverity = "banned"\nreplacement = "d"\nreason = "r"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="cannot mix"):
+        load_lint_rules_config(mixed)
+
+    # Alias shadowing another canonical model ID must fail.
+    bad_reg = tmp_path / "models.toml"
+    bad_reg.write_text(
+        'schema_version = 1\nupdated_utc = "2026-12-29"\n'
+        '[models."gpt-6.2-sol"]\nvendor="openai"\nfamily="gpt"\nvariant="sol"\nversion="6.2"\nstatus="active"\naliases=["intellect-4"]\n'
+        '[models."intellect-4"]\nvendor="prime-intellect"\nfamily="intellect"\nversion="4"\nstatus="active"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="collides with canonical"):
+        load_model_registry(bad_reg)
+
+    # Cross-family, wrong-variant, invented-variant, and duplicate ladder entries must fail.
+    for snippet, match_pat in (
+        (
+            '[families.gpt]\nvariants=["astra"]\n[families.gpt.versions]\nastra=["intellect-4"]\n',
+            "belongs to family",
+        ),
+        (
+            '[families.gpt]\nvariants=["astra"]\n[families.gpt.versions]\nastra=["gpt-6.2-sol"]\n',
+            "has variant",
+        ),
+        (
+            '[families.intellect]\nvariants=[]\nunvarianted_versions=["gemini-4-carbon"]\n',
+            "belongs to family",
+        ),
+        (
+            '[families.gpt]\nvariants=["astra"]\n[families.gpt.versions]\nastra=["gpt-6.3-astra", "gpt-6.3-astra"]\n',
+            "duplicate",
+        ),
+    ):
+        bad_mat = tmp_path / "matrix.toml"
+        bad_mat.write_text(f'schema_version = 1\nupdated_utc = "2026-12-29"\n{snippet}', encoding="utf-8")
+        with pytest.raises(ValueError, match=match_pat):
+            load_model_matrix(bad_mat, registry=registry)

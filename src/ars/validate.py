@@ -9,8 +9,12 @@ from pathlib import Path
 
 from ars.catalog import (
     BanlistConfig,
+    ModelMatrixConfig,
+    ModelRegistryConfig,
     RolesConfig,
-    load_banlist_config,
+    load_lint_rules_config,
+    load_model_matrix,
+    load_model_registry,
     load_provider_snapshot,
     load_roles_config,
     verify_roles_against_snapshot,
@@ -204,7 +208,7 @@ def _check_roles_not_banned(roles_cfg: RolesConfig, banlist_cfg: BanlistConfig) 
             if slug is None:
                 continue
             errors.extend(
-                f"roles.{role.name}.{slot_name} ({slug!r}) violates banlist rule {rule.rule_id!r}"
+                f"roles.{role.name}.{slot_name} ({slug!r}) violates lint rule {rule.rule_id!r}"
                 for rule in banlist_cfg.rules
                 if rule.compiled.fullmatch(slug) or rule.compiled.search(slug)
             )
@@ -277,7 +281,18 @@ def _check_skill_routing(skill_root: Path) -> tuple[int, list[str]]:
                 errors.append(f"SKILL.md anchor #{anchor!r} not found in {ref!r}")
         resolved_rel.add(rel.as_posix())
 
-    required_targets: list[str] = ["models/roles.toml", "models/banlist.toml"]
+    lint_target = (
+        "models/lint_rules.toml"
+        if (skill_root / "models" / "lint_rules.toml").is_file()
+        or not (skill_root / "models" / "banlist.toml").is_file()
+        else "models/banlist.toml"
+    )
+    required_targets: list[str] = [
+        "models/roles.toml",
+        "models/models.toml",
+        "models/matrix.toml",
+        lint_target,
+    ]
     nested_skill_docs: list[Path] = []
     for directory in SPEC_DIRECTORIES:
         dir_path = skill_root / directory
@@ -322,33 +337,107 @@ def _check_skill_routing(skill_root: Path) -> tuple[int, list[str]]:
     return len(referenced), errors
 
 
-def validate_skill_tree(skill_root: Path) -> tuple[int, tuple[str, ...]]:
-    """Validate that a standalone skill/ directory is self-contained and internally consistent."""
+def _check_roles_against_matrix(
+    roles_cfg: RolesConfig,
+    registry_cfg: ModelRegistryConfig,
+    matrix_cfg: ModelMatrixConfig,
+) -> list[str]:
     errors: list[str] = []
-    roles_path = skill_root / "models" / "roles.toml"
-    banlist_path = skill_root / "models" / "banlist.toml"
+    for role in roles_cfg.roles.values():
+        if role.variant_floor is None and role.variant_ceiling is None:
+            continue
+        canonical_id = registry_cfg.alias_index.get(role.primary, role.primary)
+        model_entry = registry_cfg.models.get(canonical_id)
+        if model_entry is None:
+            errors.append(
+                f"roles.{role.name}: primary {role.primary!r} not found in models.toml for variant bounds check"
+            )
+            continue
+        fam = matrix_cfg.families.get(model_entry.family)
+        if fam is None or not fam.variants:
+            errors.append(
+                f"roles.{role.name}: family {model_entry.family!r} has no variant ladder in matrix.toml"
+            )
+            continue
+        if role.variant_floor is not None and role.variant_floor not in fam.variants:
+            errors.append(
+                f"roles.{role.name}.variant_floor {role.variant_floor!r} not in family {model_entry.family!r} variants {fam.variants!r}"
+            )
+        if role.variant_ceiling is not None and role.variant_ceiling not in fam.variants:
+            errors.append(
+                f"roles.{role.name}.variant_ceiling {role.variant_ceiling!r} not in family {model_entry.family!r} variants {fam.variants!r}"
+            )
+        if (
+            role.variant_floor in fam.variants
+            and role.variant_ceiling in fam.variants
+            and fam.variants.index(role.variant_ceiling) > fam.variants.index(role.variant_floor)
+        ):
+            errors.append(
+                f"roles.{role.name}: variant_ceiling {role.variant_ceiling!r} is ranked below variant_floor {role.variant_floor!r}"
+            )
+    return errors
+
+
+def _validate_models_dir(
+    models_dir: Path,
+    *,
+    prefix: str,
+) -> tuple[RolesConfig | None, BanlistConfig | None, list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    roles_path = models_dir / "roles.toml"
+    models_path = models_dir / "models.toml"
+    matrix_path = models_dir / "matrix.toml"
 
     roles_cfg: RolesConfig | None = None
-    banlist_cfg: BanlistConfig | None = None
+    lint_cfg: BanlistConfig | None = None
+    registry_cfg: ModelRegistryConfig | None = None
+    matrix_cfg: ModelMatrixConfig | None = None
+
     if not roles_path.is_file():
-        errors.append("missing models/roles.toml in skill directory")
+        errors.append(f"missing {prefix}models/roles.toml")
     else:
         try:
             roles_cfg = load_roles_config(roles_path)
         except (ValueError, TypeError) as err:
-            errors.append(f"models/roles.toml invalid: {err}")
+            errors.append(f"{prefix}models/roles.toml invalid: {err}")
 
-    if not banlist_path.is_file():
-        errors.append("missing models/banlist.toml in skill directory")
+    if not models_path.is_file():
+        errors.append(f"missing {prefix}models/models.toml")
     else:
         try:
-            banlist_cfg = load_banlist_config(banlist_path)
+            registry_cfg = load_model_registry(models_path)
         except (ValueError, TypeError) as err:
-            errors.append(f"models/banlist.toml invalid: {err}")
+            errors.append(f"{prefix}models/models.toml invalid: {err}")
 
-    if roles_cfg is not None and banlist_cfg is not None:
-        errors.extend(_check_roles_not_banned(roles_cfg, banlist_cfg))
+    if not matrix_path.is_file():
+        errors.append(f"missing {prefix}models/matrix.toml")
+    else:
+        try:
+            matrix_cfg = load_model_matrix(matrix_path, registry=registry_cfg)
+        except (ValueError, TypeError) as err:
+            errors.append(f"{prefix}models/matrix.toml invalid: {err}")
 
+    try:
+        lint_cfg = load_lint_rules_config(models_dir)
+        if lint_cfg.deprecation_warning is not None:
+            warnings.append(lint_cfg.deprecation_warning)
+    except FileNotFoundError:
+        errors.append(f"missing {prefix}models/lint_rules.toml")
+    except (ValueError, TypeError) as err:
+        errors.append(f"{prefix}models/lint_rules.toml invalid: {err}")
+
+    if roles_cfg is not None and lint_cfg is not None:
+        errors.extend(_check_roles_not_banned(roles_cfg, lint_cfg))
+    if roles_cfg is not None and registry_cfg is not None and matrix_cfg is not None:
+        errors.extend(_check_roles_against_matrix(roles_cfg, registry_cfg, matrix_cfg))
+
+    return roles_cfg, lint_cfg, errors, warnings
+
+
+def validate_skill_tree(skill_root: Path) -> tuple[int, tuple[str, ...]]:
+    """Validate that a standalone skill/ directory is self-contained and internally consistent."""
+    _, _, errors, _ = _validate_models_dir(skill_root / "models", prefix="")
     links_checked, routing_errors = _check_skill_routing(skill_root)
     errors.extend(routing_errors)
     return links_checked, tuple(errors)
@@ -448,35 +537,10 @@ def _iter_repo_text_files(repo_root: Path) -> list[Path]:
 
 
 def validate_repository(repo_root: Path, *, require_snapshot: bool = True) -> ValidationReport:
-    errors: list[str] = []
-    warnings: list[str] = []
-
     skill_root = repo_root / SKILL_DIR_NAME
-    roles_path = skill_root / "models" / "roles.toml"
-    banlist_path = skill_root / "models" / "banlist.toml"
     snapshot_path = repo_root / "snapshots" / "provider_snapshot.json"
 
-    roles_cfg: RolesConfig | None = None
-    banlist_cfg: BanlistConfig | None = None
-
-    if not roles_path.is_file():
-        errors.append("missing skill/models/roles.toml")
-    else:
-        try:
-            roles_cfg = load_roles_config(roles_path)
-        except (ValueError, TypeError) as err:
-            errors.append(f"skill/models/roles.toml invalid: {err}")
-
-    if not banlist_path.is_file():
-        errors.append("missing skill/models/banlist.toml")
-    else:
-        try:
-            banlist_cfg = load_banlist_config(banlist_path)
-        except (ValueError, TypeError) as err:
-            errors.append(f"skill/models/banlist.toml invalid: {err}")
-
-    if roles_cfg is not None and banlist_cfg is not None:
-        errors.extend(_check_roles_not_banned(roles_cfg, banlist_cfg))
+    roles_cfg, _, errors, warnings = _validate_models_dir(skill_root / "models", prefix="skill/")
 
     if snapshot_path.is_file() and roles_cfg is not None:
         try:

@@ -15,7 +15,7 @@ from ars.catalog import (
     CatalogFetcher,
     FileCatalogFetcher,
     HttpCatalogFetcher,
-    load_banlist_config,
+    load_lint_rules_config,
     load_roles_config,
     sync_models,
 )
@@ -82,7 +82,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 def _cmd_scan_repo(args: argparse.Namespace) -> int:
     repo_root = _resolve_repo_root(args.repo_root)
     roles_cfg = load_roles_config(repo_root / "skill" / "models" / "roles.toml")
-    banlist_cfg = load_banlist_config(repo_root / "skill" / "models" / "banlist.toml")
+    banlist_cfg = load_lint_rules_config(repo_root / "skill" / "models")
+    if banlist_cfg.deprecation_warning is not None:
+        print(f"warning: {banlist_cfg.deprecation_warning}", file=sys.stderr)
 
     results: list[RepoScanResult] = []
     for raw_target in args.paths:

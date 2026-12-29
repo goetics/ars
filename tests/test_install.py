@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -7,11 +8,13 @@ from pathlib import Path
 def _run_installer(
     *args: str,
     cwd: Path,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     repo_root = Path(__file__).resolve().parents[1]
     return subprocess.run(
         [str(repo_root / "install.sh"), *args],
         cwd=cwd,
+        env=env,
         capture_output=True,
         text=True,
         check=False,
@@ -112,3 +115,45 @@ def test_install_supports_multiple_targets(tmp_path: Path) -> None:
     assert un.returncode == 0, un.stderr
     assert not (t1 / "ars").is_symlink()
     assert not (t2 / "ars").is_symlink()
+
+
+def test_install_auto_detects_claude_binary_and_respects_no_detect(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    expected_src = (repo_root / "skill").resolve()
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    claude_stub = fake_bin / "claude"
+    claude_stub.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    claude_stub.chmod(0o755)
+
+    env = {
+        **os.environ,
+        "HOME": str(fake_home),
+        "PATH": f"{fake_bin}:/usr/bin:/bin",
+    }
+
+    res = _run_installer("--no-cli", cwd=tmp_path, env=env)
+    assert res.returncode == 0, res.stderr
+    assert (fake_home / ".agents" / "skills" / "ars").resolve() == expected_src
+    assert (fake_home / ".claude" / "skills" / "ars").resolve() == expected_src
+
+    chk = _run_installer("--check", "--no-cli", cwd=tmp_path, env=env)
+    assert chk.returncode == 0, chk.stderr
+
+    # --no-detect targets ~/.agents/skills only.
+    fake_home2 = tmp_path / "home2"
+    fake_home2.mkdir()
+    env2 = {**env, "HOME": str(fake_home2)}
+    res2 = _run_installer("--no-cli", "--no-detect", cwd=tmp_path, env=env2)
+    assert res2.returncode == 0, res2.stderr
+    assert (fake_home2 / ".agents" / "skills" / "ars").resolve() == expected_src
+    assert not (fake_home2 / ".claude" / "skills" / "ars").exists()
+
+    # Uninstall cleans up managed harness links even after binary is removed from PATH.
+    claude_stub.unlink()
+    un = _run_installer("--uninstall", "--no-cli", cwd=tmp_path, env=env)
+    assert un.returncode == 0, un.stderr
+    assert not (fake_home / ".claude" / "skills" / "ars").is_symlink()
+    assert not (fake_home / ".agents" / "skills" / "ars").is_symlink()
