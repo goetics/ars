@@ -27,6 +27,7 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Design Git-diffable domain knowledge packs, deterministic check pipelines, or citation digests | [blueprints/knowledge_pack_spec.md](blueprints/knowledge_pack_spec.md) |
 | Build an audio/utterance -> atomic observation -> clustering -> graph pipeline or job queue | [blueprints/observation_association_etl.md](blueprints/observation_association_etl.md) |
 | Combine causal deterministic math/geometry with rendered PNG/JSON state and an event-triggered LLM judge | [blueprints/deterministic_plus_llm.md](blueprints/deterministic_plus_llm.md) |
+| Implement or review web UI | [blueprints/web_interface_gates.md](blueprints/web_interface_gates.md) |
 
 ## 3. Prompting, Extraction & Evaluation Mechanics
 
