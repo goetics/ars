@@ -31,7 +31,7 @@ OPERATING RULES:
 Act as the Legion Principal Architect (`roles.legion_architect`) initializing campaign `<cid>` from the user's brief.
 Assurance tier: `<lightweight|standard|high-assurance>` | Sensitivity: `<nonsensitive|in_house|local_only>` | Base ref: `<main|HEAD>`.
 
-1. Use `git worktree list --porcelain` and sibling `STATE.json` scopes to check for overlap. Create the campaign with `git worktree add -b legion/<cid> ../<repo>-<cid> <base-ref>`.
+1. Use `legion wt list` and sibling `STATE.json` scopes to check for overlap. Create the same-mount campaign worktree with `WT_DIR=$(legion wt create --stamp <cid> --branch-prefix legion)` (no `/tmp` worktrees, never copy `.venv`; gate patch landing on offline `make check` with `refs/wt-backup/<stamp>` recovery, and clean up via `legion wt teardown <cid> --prune-merged`).
 2. Inside the campaign worktree, scaffold `AGENTS.md` (+ `GEMINI.md` symlink), `docs/adr/`, anchor `/.state/` in `.gitignore`, and initialize `.state/legion/<cid>/{SPEC.md,PLAN.md,STATE.json,handoffs/,reviews/}` per `legion/state_and_templates.md` without modifying pre-existing user files.
 3. Author `.state/legion/<cid>/SPEC.md` tagging every item `[REQ]`, `[ASSUMPTION]`, `[DECISION: ADR-001]`, or `[OPEN]`. Cover:
    - Functional & nonfunctional requirements, performance/memory budgets, and failure/recovery semantics.
@@ -57,7 +57,7 @@ Act as `roles.legion_architect` (`high` effort). Evaluate the target architectur
 ```text
 Resume interrupted Legion campaign `<cid>` inside its campaign worktree in a clean session. Do NOT scan the whole repository.
 1. Read `AGENTS.md`, `.state/legion/<cid>/{STATE.json,PLAN.md}`, and `.state/legion/<cid>/handoffs/<last_verified_slice>.md`.
-2. Check `git worktree list --porcelain`, `git status --short -uall`, and `STATE.json.active_assignments`:
+2. Check `legion wt list`, `git status --short -uall`, and `STATE.json.active_assignments`:
    - Confirm you are on `STATE.json.branch` inside `STATE.json.worktree_path` and preserve any pre-existing changes outside active `owned_paths`.
    - For interrupted in-flight worker worktrees: inspect `Gate G1` status if intact, or clean up dead detached worktrees and re-queue the slice within `max_retries_per_slice`.
 3. Re-verify `prime_status` (confirm `prime_allowed == false` whenever `sensitivity != "nonsensitive"`).

@@ -95,10 +95,20 @@ Match test technique to failure physics rather than line-coverage vanity targets
 
 ## 5. KV-Cache Efficiency, Campaign Semaphores & Two-Tier Git Worktrees
 
-- **Cache & Sandbox Hygiene:** Keep the Orchestrator on **one fixed model and effort tier** for the entire session; delegate multi-turn file edits to isolated workers so noisy tool outputs never enter the trunk prefix. Pass `UV_CACHE_DIR=/tmp/uv-cache` (or shared `CARGO_TARGET_DIR`) in sandboxed gates so read-only home caches never block builds.
-- **Tier 1 — Campaign worktree.** Check `legion --help` at runtime. The current CLI has no `campaign` subcommand. Default to standalone Git.
-  - Inspect siblings with `git worktree list --porcelain` and compare declared scopes. Create the worktree with `git worktree add -b legion/<cid> ../<repo>-<cid> <base-ref>`.
-  - Record `attention` (`ready_for_merge`, `needs_input` or `blocked`) and the handoff in `/.state/legion/<cid>/STATE.json`. Serialize merges against the updated base, rerun `Gate G2` and clear attention after verified merge or resolution.
+- **Cache & Sandbox Hygiene:** Keep the Orchestrator on **one fixed model and effort tier** for the entire session; delegate multi-turn file edits to isolated workers so noisy tool outputs never enter the trunk prefix. Use `legion wt create` (same-mount `../.wt/<repo>-<stamp>`) so `UV_CACHE_DIR` stays on the same filesystem (`../.wt/.uv-cache` when remapped) instead of `/tmp`.
+- **Same-Mount Parallel Worktree Lifecycle (`legion wt`):**
+  ```bash
+  WT_DIR=$(legion wt create --stamp <stamp> [--lease-id <id>] [--branch-prefix legion])
+  # Run worker / checks inside "$WT_DIR"
+  make -C "$WT_DIR" check
+  legion wt diff <stamp> | git apply --3way
+  legion wt teardown <stamp> --prune-merged
+  ```
+  - **No `/tmp` worktrees:** `tmpfs` breaks CoW/hardlinks and cross-device `uv` links; always create same-mount worktrees via `legion wt create`.
+  - **Never copy `.venv`:** Hard-rejected from allowlists; hydrate per worktree with `uv sync --frozen --offline` against a same-mount `UV_CACHE_DIR`.
+  - **Gate patch landing on offline `make check`:** Land patches via `legion wt diff` + `git apply --3way` only after offline `make check` passes; dirty teardowns snapshot to `refs/wt-backup/<stamp>` for lossless recovery.
+- **Tier 1 — Campaign worktree.** Inspect siblings with `legion wt list` (or `git worktree list --porcelain`) and compare declared scopes. Create the campaign worktree with `WT_DIR=$(legion wt create --stamp <cid> --branch-prefix legion)` and run the orchestrator in `$WT_DIR`.
+  - Record `attention` (`ready_for_merge`, `needs_input` or `blocked`) and the handoff in `/.state/legion/<cid>/STATE.json`. Serialize merges against the updated base, rerun `Gate G2`, clear attention, and clean up with `legion wt teardown <cid> --prune-merged`.
 - **Pre-Flight `prime-agent` Probe (Once per Campaign Start):** Verify `(1) sensitivity == "nonsensitive"`, `(2) git rev-parse --verify HEAD` succeeds (commit initial scaffold first if unborn), and `(3) prime-agent --help` is reachable (run `legion worker run --provider prime` outside network-isolated sandboxes only when `prime_allowed = true`). Cache `prime_status` in `STATE.json` so tasks never stall re-probing.
 - **Tier 2 — Detached Worker Worktrees (`legion worker run` & `legion worktree`):**
   1. Snapshot dirty files in the campaign worktree before starting (`git status --porcelain -uall`); **never** reset, stash-drop, or overwrite pre-existing edits.

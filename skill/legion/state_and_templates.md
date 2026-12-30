@@ -30,7 +30,7 @@ docs/adr/ADR-NNN-*.md                # Committed: immutable ADRs for consequenti
 - **Authoritative Truth:** Read `.state/legion/<cid>/{STATE.json,SPEC.md,PLAN.md}` and the latest handoff. Retrieve targeted `file:line` ranges rather than ingesting the full repo.
 
 ## Gates & Hygiene
-- **Fast Slice Gate (`G1`):** `<e.g., UV_CACHE_DIR=/tmp/uv-cache pytest -q && ruff check && mypy --strict src>`
+- **Fast Slice Gate (`G1`):** `<e.g., pytest -q && ruff check && mypy --strict src>` (with same-mount `UV_CACHE_DIR` from `.wt-env` when remapped)
 - **Milestone Gate (`G2`):** `<e.g., make check && jq -e '.prime_allowed == (.sensitivity == "nonsensitive")' .state/legion/<cid>/STATE.json>`
 - Anchor `/.state/` and `/artifacts/` at repo root in `.gitignore` (never unanchored `data/`).
 - Preserve pre-existing uncommitted user changes. Never run `git push`, publish, or deploy without explicit user authorization.
