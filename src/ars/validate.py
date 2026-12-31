@@ -265,22 +265,41 @@ def _check_skill_routing(skill_root: Path) -> tuple[int, list[str]]:
     resolved_skill_root = skill_root.resolve()
     resolved_rel: set[str] = set()
     anchor_cache: dict[Path, set[str]] = {}
-    for ref, anchor in link_pairs:
-        candidate = (skill_root / ref).resolve()
-        try:
-            rel = candidate.relative_to(resolved_skill_root)
-        except ValueError:
-            errors.append(f"SKILL.md path {ref!r} escapes skill root")
-            continue
-        if not candidate.is_file():
-            errors.append(f"SKILL.md references non-existent or non-file path {ref!r}")
-            continue
-        if anchor is not None and candidate.suffix.lower() == ".md":
-            if candidate not in anchor_cache:
-                anchor_cache[candidate] = _markdown_heading_anchors(candidate.read_text(encoding="utf-8"))
-            if anchor.lower() not in anchor_cache[candidate]:
-                errors.append(f"SKILL.md anchor #{anchor!r} not found in {ref!r}")
-        resolved_rel.add(rel.as_posix())
+    visited: set[Path] = {skill_path.resolve()}
+    pending: list[tuple[Path, str]] = [(skill_path, "SKILL.md")]
+
+    def _walk_links(md_file: Path, rel_doc: str, *, mark_routed: bool) -> None:
+        text = md_file.read_text(encoding="utf-8")
+        for ref, anchor in _extract_skill_links(text):
+            candidate = (md_file.parent / ref).resolve()
+            try:
+                rel = candidate.relative_to(resolved_skill_root)
+            except ValueError:
+                errors.append(f"{rel_doc} path {ref!r} escapes skill root")
+                continue
+            if not candidate.is_file():
+                errors.append(f"{rel_doc} references non-existent or non-file path {ref!r}")
+                continue
+            if anchor is not None and candidate.suffix.lower() == ".md":
+                if candidate not in anchor_cache:
+                    anchor_cache[candidate] = _markdown_heading_anchors(candidate.read_text(encoding="utf-8"))
+                if anchor.lower() not in anchor_cache[candidate]:
+                    errors.append(f"{rel_doc} anchor #{anchor!r} not found in {ref!r}")
+            if mark_routed:
+                rel_posix = rel.as_posix()
+                if rel_doc == "SKILL.md" or rel.parts[0] in ("blueprints", "skills"):
+                    resolved_rel.add(rel_posix)
+                if (
+                    candidate.suffix.lower() == ".md"
+                    and candidate not in visited
+                    and rel.parts[0] in ("blueprints", "skills")
+                ):
+                    visited.add(candidate)
+                    pending.append((candidate, rel_posix))
+
+    while pending:
+        cur_path, cur_rel = pending.pop(0)
+        _walk_links(cur_path, cur_rel, mark_routed=True)
 
     lint_target = (
         "models/lint_rules.toml"
@@ -311,23 +330,10 @@ def _check_skill_routing(skill_root: Path) -> tuple[int, list[str]]:
             nested_skill_docs.extend(md_files)
 
     for skill_doc in nested_skill_docs:
-        doc_rel = skill_doc.relative_to(skill_root).as_posix()
-        doc_text = skill_doc.read_text(encoding="utf-8")
-        for ref, anchor in _extract_skill_links(doc_text):
-            candidate = (skill_doc.parent / ref).resolve()
-            try:
-                candidate.relative_to(resolved_skill_root)
-            except ValueError:
-                errors.append(f"{doc_rel} path {ref!r} escapes skill root")
-                continue
-            if not candidate.is_file():
-                errors.append(f"{doc_rel} references non-existent or non-file path {ref!r}")
-                continue
-            if anchor is not None and candidate.suffix.lower() == ".md":
-                if candidate not in anchor_cache:
-                    anchor_cache[candidate] = _markdown_heading_anchors(candidate.read_text(encoding="utf-8"))
-                if anchor.lower() not in anchor_cache[candidate]:
-                    errors.append(f"{doc_rel} anchor #{anchor!r} not found in {ref!r}")
+        resolved_doc = skill_doc.resolve()
+        if resolved_doc not in visited:
+            visited.add(resolved_doc)
+            _walk_links(skill_doc, skill_doc.relative_to(skill_root).as_posix(), mark_routed=False)
 
     errors.extend(
         f"orphan specification {req!r} is not routed from SKILL.md"

@@ -1,0 +1,8 @@
+# Host-to-Visualization Peer Contract (~250 Tokens)
+
+When an interactive visualization renders inside a web host or dashboard, interoperate through this 4-part contract:
+
+1. **Shared Semantic Token Bridge:** Consume host `:root` CSS custom properties `--surface-canvas`, `--fg-primary`, `--fg-muted`, `--border-subtle`, `--font-sans`, `--font-mono`, and a **disjoint** categorical InfoVis palette (`--viz-cat-1..4`) whose computed colors never collide with UI alert tokens (`--status-error`, `--status-warn`). Support `forced-colors: active` when using `<canvas>`.
+2. **Responsive Container & Axis Honesty:** Adapt cleanly across desktop (`1440px`), tablet (`768px`), and mobile (`375px`) viewports with zero horizontal page overflow and zero direct-label collisions (adjust tick cadence and offsets at narrow widths). Keep visible direct data labels (identifier + primary quantitative metrics) legible inside the SVG. If a scatter/dot axis does not start at zero, mark the axis break (`//`) and range explicitly; state whether uncertainty intervals are observed or `unknown`.
+3. **Coordinated-View Event Bus:** Make every interactive SVG mark keyboard-focusable (`tabindex="0"`, `role="button"`, task-specified entity `data-*` attribute, visible `:focus-visible` ring). Clicking OR pressing `Enter`/`Space` cross-filters the host detail inspector and table; always provide a keyboard-operable `"Reset filter"` button that restores all rows.
+4. **Accessibility Handoff:** Supply `<svg>` `<title>` + `<desc>` (with key extrema), non-color-only category shapes + labels, WCAG 2.2 AA contrast (`0` `axe-core` violations), and a synchronized `tabular-nums` HTML `<table>` fallback with source identifier and sample denominator.
