@@ -60,6 +60,7 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Initialize a new repo across `goetics`, `lowmagic`, or `nathancurry` | [skills/init/SKILL.md](skills/init/SKILL.md) |
 | Produce or audit repo visual assets (`assets/` bundle) from any org `BRAND.md` | [skills/assets/SKILL.md](skills/assets/SKILL.md) |
 | Run evidence-based LLM research, epistemic tagging, disconfirmation, or cold review | [skills/research/SKILL.md](skills/research/SKILL.md) |
+| Draft or tighten prompts (normal, research, coding/cold-review, system/skills, evals, decisions) | [skills/prompt/SKILL.md](skills/prompt/SKILL.md) |
 
 ## 7. Autonomous Multi-Agent Development (`legion`)
 
