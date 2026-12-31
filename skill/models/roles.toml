@@ -382,8 +382,8 @@ required_input_modalities = ["text"]
 required_output_modalities = ["text"]
 required_parameters = ["reasoning_effort", "structured_outputs", "tools"]
 notes = """
-Default $0 bounded implementation, mechanical refactor, and fixture/simulator worker via prime-runner
-(prime-agent CLI running intellect-4 in a detached Git worktree with --autonomous-gate). STRICTLY
+Default $0 bounded implementation, mechanical refactor, and fixture/simulator worker via Legion
+(`legion worker run --provider prime` / `legion run --harness prime`). STRICTLY
 FORBIDDEN when sensitivity != 'nonsensitive'; falls back automatically to in-house Gemini Helium /
 Hydrogen or Codex GPT-6-Luna / GPT-6.2-Sol when sensitive, offline, or sandboxed.
 """

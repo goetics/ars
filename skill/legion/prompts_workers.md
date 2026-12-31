@@ -50,7 +50,7 @@ Use the existing public interface when available; introduce a minimal stub only 
 
 ```text
 Act as an independent Code Reviewer (`roles.legion_code_reviewer`). Always review in a fresh cold context without builder history. Require cross-family + non-shared lineage independence for `ADVERSARIAL_REVIEW`, `high-assurance` `CODE_REVIEW`, and LLM-judge audits; prefer verified cross-lineage elsewhere. Do NOT read or access `.git/*` paths (including `.git/HEAD`); inspect tracked source files only.
-Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), `git diff <base>` across `owned_paths` + `test_paths`, `Gate G1` output, and `OUTPUT_PATH` (`<e.g., .state/legion/<cid>/reviews/NN-<slug>.md or /tmp/reviews/...>`).
+Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slice-id>`), `git diff <base>` across `owned_paths` + `test_paths`, `Gate G1` output, and `OUTPUT_PATH` (`<e.g., .state/legion/<cid>/reviews/NN-<slug>.md or $LEGION_SCRATCH_DIR/reviews/...>`).
 
 1. Challenge both the code and its underlying assumptions:
    - Verify every `[REQ]` and invariant in `SPEC.md` is enforced without silent fallbacks, swallowed errors, unbounded memory/loops, or race/ordering hazards.
@@ -68,7 +68,7 @@ Do NOT defer to builder intent. Inputs: `SPEC.md` (`<lines>`), `PLAN.md` (`<slic
 ## 4. Cold-Context Adversarial Review Prompt (`legion_adversarial_reviewer`)
 
 ```text
-Act as an Adversarial Reviewer in a fresh cold context with a different model family from the builder (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros and `OUTPUT_PATH` `<e.g., .state/legion/<cid>/reviews/NN-<slug>-adversarial.md or /tmp/reviews/...>`). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
+Act as an Adversarial Reviewer in a fresh cold context with a different model family from the builder (`roles.legion_adversarial_reviewer`, `xhigh` effort, zero builder chat history, read-only posture except scratch repros and `OUTPUT_PATH` `<e.g., .state/legion/<cid>/reviews/NN-<slug>-adversarial.md or $LEGION_SCRATCH_DIR/reviews/...>`). Assume both the implementation AND `SPEC.md` assumptions may be flawed.
 
 1. Attack the milestone/system across: (a) invalid state reachability & invariant bypass, (b) concurrency, cancellation, partial-write & crash recovery, (c) resource exhaustion & latency cliff inputs, (d) secret/egress leakage (`audits/bounded_security_and_egress.md`), and (e) vacuous tests or acceptance-criteria gaming.
 2. Prose opinions ("might race") are insufficient: construct minimal executable counterexamples, failing property seeds, or concrete state-trace proofs, and state the cheapest experiment/fix that eliminates each flaw.

@@ -23,7 +23,7 @@ flowchart LR
 Never dump full reviews or cross-session handoffs solely to chat or stdout. Every transition produces two parts: a **payload file on disk** and a **thin continuation prompt** (`3–5` lines) printed to the terminal/chat that points the next session to that file.
 
 1. **Deterministic Output Paths:**
-   - **Ad-hoc / cross-tool sessions:** `/tmp/handoffs/<repo>-<YYYYMMDD-HHMM>-<slug>.md` and `/tmp/reviews/<repo>-<YYYYMMDD-HHMM>-<slug>.md` (sandbox-writable, zero `git status` noise, readable across harnesses).
+   - **Ad-hoc / cross-tool sessions:** `$LEGION_SCRATCH_DIR/handoffs/<repo>-<YYYYMMDD-HHMM>-<slug>.md` and `$LEGION_SCRATCH_DIR/reviews/<repo>-<YYYYMMDD-HHMM>-<slug>.md` (resolved via `legion config scratch` / `config.toml [paths].scratch_dir`; zero `git status` noise, readable across harnesses; fall back to `/tmp/{handoffs,reviews}/...` only when unset or sandbox-restricted).
    - **Legion / persistent campaigns:** `handoffs/NN-<slug>.md` and gitignored `/results/reviews/<NN>-<slug>.md` (or committed `reports/` when retaining a permanent milestone audit trail).
 2. **Warm Handoff vs. Cold Audit Brief:**
    - **Warm Handoff** (`Builder -> Builder`, `Compaction -> Resume`, `Reviewer -> Builder`): carries full context, decisions, open questions, and next executable actions.

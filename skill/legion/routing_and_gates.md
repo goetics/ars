@@ -26,7 +26,7 @@ Every Legion campaign locks `sensitivity` (`nonsensitive | in_house | local_only
      LEGION_TASK
      ```
      `legion worker run --dispatch-id <id>` rechecks live policy against the saved routing context, claims the dispatch atomically (single-use), verifies the binary allowlist, binds the routed model, defaults to the routed effort, heartbeats any backing lease, enforces nested-worker/sandbox guards and `legion worktree check`, parses structured JSON token/cost usage from `codex`, `agy`, and `prime-agent` stdout into `usage.json` and the `dispatches` table, writes a clean `report.txt`, and automatically records `ERROR`/`STALL_RETRY` telemetry on failure/timeout (exit `6`). On exit `0` (default `--on-zero defer`), any backing lease transitions to `pending_poll_release` and subsequent `legion record --event attempt --dispatch-id <id>` auto-fills all token/cost/duration metrics.
-   - **Forbidden Bypasses Inside Legion:** Do **not** use bare `prime-runner` (`run.sh`/`patch.sh`), bare `codex-runner`, or native `invoke_subagent` / `run_workflow` for Legion slice workers or reviewers — even when parent and child share a family (`agy` -> `agy`). Reserve `legion exec` only for non-worker custom CLIs (`local_only` or specialized tools). If a dispatch is aborted before execution, release immediately with `legion lease cancel --lease-id <id> --reason <str>`.
+   - **Forbidden Bypasses Inside Legion:** Do **not** invoke raw worker CLIs directly or use native `invoke_subagent` / `run_workflow` for Legion slice workers or reviewers — even when parent and child share a family (`agy` -> `agy`). Reserve `legion exec` only for non-worker custom CLIs (`local_only` or specialized tools). If a dispatch is aborted before execution, release immediately with `legion lease cancel --lease-id <id> --reason <str>`.
 3. **Calibrated System One Decisions (`legion decide` / `legion calibrate`, `roles.legion_decision_client`):**
    ```bash
    # Calibrate offline from >= 100 labeled JSONL traces (computes 10-bin ECE <= 0.05, Brier, cutoffs)
@@ -63,7 +63,7 @@ Every Legion campaign locks `sensitivity` (`nonsensitive | in_house | local_only
 - **Explicit Model & Effort Binding Rule:**
   - Step down explicitly from the trunk to the routed worker slot. Bind Antigravity (`agy`) to its `Model` alias and Codex (`codex`) to its `--model` slug. Use the runner's dispatch binding for both, including same-family dispatches.
   - Always bind `legion worker run` to `--dispatch-id <id>` from `legion route` so `(provider, model, effort)` are resolved deterministically from `roles.toml` (auto-stripping `openai/` for `codex` and `google/` for `agy`) and never fall back to local CLI defaults.
-  - Never promote routine `standard` slice reviews to high effort or bypass `legion worker run` via native `invoke_subagent`, bare `codex-runner`, or bare `prime-runner`.
+  - Never promote routine `standard` slice reviews to high effort or bypass `legion worker run` via raw worker CLIs or native `invoke_subagent`.
 
 ## 3. Risk-Based Testing Strategy & Anti-Slop Rules
 
@@ -90,7 +90,7 @@ Match test technique to failure physics rather than line-coverage vanity targets
 
 ## 5. KV-Cache Efficiency, Campaign Semaphores & Two-Tier Git Worktrees
 
-- **Cache & Sandbox Hygiene:** Keep the Orchestrator on **one fixed model and effort tier** for the entire session; delegate multi-turn file edits to isolated workers so noisy tool outputs never enter the trunk prefix. Use `legion wt create` (same-mount `../.wt/<repo>-<stamp>`) so `UV_CACHE_DIR` stays on the same filesystem (`../.wt/.uv-cache` when remapped) instead of `/tmp`.
+- **Cache, Scratch & Sandbox Hygiene:** Keep the Orchestrator on **one fixed model and effort tier** for the entire session; delegate multi-turn file edits to isolated workers so noisy tool outputs never enter the trunk prefix. Use `legion wt create` (same-mount `../.wt/<repo>-<stamp>`) so `UV_CACHE_DIR` stays on the same filesystem (`../.wt/.uv-cache` when remapped) instead of `/tmp`. Configure `[paths].scratch_dir` (and optional longest-prefix `[paths.overrides]` in `config.toml`, or `LEGION_SCRATCH_DIR` env override; configured via `legion install --scratch-dir <dir>` and inspected via `legion config scratch` / `legion doctor`) so `.wt-env` and worker subprocesses export `LEGION_SCRATCH_DIR` and `TMPDIR=<scratch_dir>/tmp` off small `tmpfs` `/tmp` mounts (falling back to system temp when unset or sandbox-restricted).
 - **Same-Mount Parallel Worktree & Runner Shim Lifecycle (`legion run` / `legion wt`):**
   ```bash
   # Discover available host harnesses (prime, codex, claude, omp)
@@ -110,7 +110,7 @@ Match test technique to failure physics rather than line-coverage vanity targets
   - **No `/tmp` worktrees:** `tmpfs` breaks CoW/hardlinks and cross-device `uv` links; always create same-mount worktrees via `legion wt create` (or `legion run`, which creates/reuses `../.wt/<repo>-<stamp>` automatically).
   - **Never copy `.venv`:** Hard-rejected from allowlists; hydrate per worktree with `uv sync --frozen --offline` against a same-mount `UV_CACHE_DIR`.
   - **Gate patch landing on offline `make check`:** Land patches via `legion wt diff` + `git apply --3way` only after offline `make check` passes; dirty teardowns snapshot to `refs/wt-backup/<stamp>` for lossless recovery.
-  - **Standalone worker delegation:** Use `legion run --harness prime` (replaces retired `prime-runner`) for single-worker runs outside full `legion worker run` dispatch jobs; `legion run` injects `.wt-env`, `RLM_MAX_DEPTH=0`, `/dev/null` stdin, deterministic logs under `../.wt/.logs/`, and outer `--gate` verification while leaving the worktree intact for review.
+  - **Standalone worker delegation:** Use `legion run --harness <prime|codex|claude|omp>` for single-worker runs outside full `legion worker run` dispatch jobs; `legion run` injects `.wt-env`, `RLM_MAX_DEPTH=0`, `/dev/null` stdin, deterministic logs under `../.wt/.logs/`, and outer `--gate` verification while leaving the worktree intact for review.
 - **Tier 1 — Campaign worktree.** Inspect siblings with `legion wt list` (or `git worktree list --porcelain`) and compare declared scopes. Create the campaign worktree with `WT_DIR=$(legion wt create --stamp <cid> --branch-prefix legion)` and run the orchestrator in `$WT_DIR`.
   - Record `attention` (`ready_for_merge`, `needs_input` or `blocked`) and the handoff in `/.state/legion/<cid>/STATE.json`. Serialize merges against the updated base, rerun `Gate G2`, clear attention, and clean up with `legion wt teardown <cid> --prune-merged`.
 - **Pre-Flight `prime-agent` Probe (Once per Campaign Start):** Verify `(1) sensitivity == "nonsensitive"`, `(2) git rev-parse --verify HEAD` succeeds (commit initial scaffold first if unborn), and `(3) prime-agent --help` is reachable (run `legion worker run --provider prime` outside network-isolated sandboxes only when `prime_allowed = true`). Cache `prime_status` in `STATE.json` so tasks never stall re-probing.

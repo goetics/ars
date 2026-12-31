@@ -30,7 +30,7 @@ docs/adr/ADR-NNN-*.md                # Committed: immutable ADRs for consequenti
 - **Authoritative Truth:** Read `.state/legion/<cid>/{STATE.json,SPEC.md,PLAN.md}` and the latest handoff. Retrieve targeted `file:line` ranges rather than ingesting the full repo.
 
 ## Gates & Hygiene
-- **Fast Slice Gate (`G1`):** `<e.g., pytest -q && ruff check && mypy --strict src>` (with same-mount `UV_CACHE_DIR` from `.wt-env` when remapped)
+- **Fast Slice Gate (`G1`):** `<e.g., pytest -q && ruff check && mypy --strict src>` (with same-mount `UV_CACHE_DIR` and `TMPDIR`/`LEGION_SCRATCH_DIR` from `.wt-env` when configured)
 - **Milestone Gate (`G2`):** `<e.g., make check && jq -e '.prime_allowed == (.sensitivity == "nonsensitive")' .state/legion/<cid>/STATE.json>`
 - Anchor `/.state/` and `/artifacts/` at repo root in `.gitignore` (never unanchored `data/`).
 - Preserve pre-existing uncommitted user changes. Never run `git push`, publish, or deploy without explicit user authorization.
@@ -38,7 +38,7 @@ docs/adr/ADR-NNN-*.md                # Committed: immutable ADRs for consequenti
 ## Role & Worktree Rules
 - **Orchestrator:** Run inside a campaign worktree (`legion/<cid>`), maintain `.state/legion/<cid>/`, enforce `owned_paths` vs. locked `test_paths`, integrate worker patches serially, log via `legion record`, and set or clear `STATE.json.attention`.
 - **Workers:** Stay strictly inside assigned `owned_paths` in your detached worktree. Never modify locked blind tests, weaken assertions, add unapproved dependencies, or commit/push.
-- **Handoffs & Reviews:** Write full reports to `.state/legion/<cid>/reviews/` (or `handoffs/` / `/tmp/reviews/`) and return only the file path, verdict/severity summary, and a thin continuation prompt.
+- **Handoffs & Reviews:** Write full reports to `.state/legion/<cid>/reviews/` (or `handoffs/` / `$LEGION_SCRATCH_DIR/reviews/`, falling back to `/tmp/reviews/` only if unset or sandbox-restricted) and return only the file path, verdict/severity summary, and a thin continuation prompt.
 - **Epistemic Tags:** Label spec/review items `[REQ]`, `[ASSUMPTION]`, `[DECISION: ADR-NNN]`, or `[OPEN]`.
 ```
 
@@ -124,7 +124,7 @@ legion report --since 14d [--provider google|openai|all] [--campaign-id <cid>] -
 
 Keep target repositories portable across languages without custom orchestration CLIs:
 
-- **Mandatory Unified Worker Runner (`legion worker run`):** Dispatch **every** Legion worker, blind test designer, and cold/adversarial reviewer (`prime`, `codex`, and `agy`, including same-family `agy` -> `agy`) through `legion worker run --provider <prime|codex|agy> --mode <implement|review> --dispatch-id <id> --repo . ... --json`. Do **not** invoke bare `prime-runner` (`run.sh`/`patch.sh`), bare `codex-runner`, or native `invoke_subagent` / `run_workflow` inside a Legion campaign.
+- **Mandatory Unified Worker Runner (`legion worker run`):** Dispatch **every** Legion worker, blind test designer, and cold/adversarial reviewer (`prime`, `codex`, and `agy`, including same-family `agy` -> `agy`) through `legion worker run --provider <prime|codex|agy> --mode <implement|review> --dispatch-id <id> --repo . ... --json`. Do **not** invoke raw worker CLIs directly or native `invoke_subagent` / `run_workflow` inside a Legion campaign.
   1. `legion worker run` automatically creates the isolated worktree (`implement`) or read-only review dir (`review`), enforces `owned_paths` / `locked_test_paths` via `legion worktree check`, heartbeats leases, parses structured JSON token/cost usage into `usage.json` and the `dispatches` table, and writes clean output to `report.txt`.
   2. Extract verified patches via `legion worktree patch --job-dir "$JOB" [--allow-advanced-head] --json`, inspect and apply serially (`git apply "$PATCH"`), rerun `Gate G1`, clean up via `legion worktree clean --job-dir "$JOB"`, and finalize telemetry with `legion record --event attempt --dispatch-id <id> --outcome <...>`.
 - **Deterministic `jq` Checkpoint & `legion report` Rollups (Zero LLM Tokens):**
