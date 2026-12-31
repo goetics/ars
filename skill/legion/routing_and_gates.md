@@ -45,36 +45,25 @@ Every Legion campaign locks `sensitivity` (`nonsensitive | in_house | local_only
      2. **Tier 2 — Direct Google Gemini API (`google_direct`):** For any `google/gemini-*` model not covered by `agy` quota—or any programmatic HTTP/API call (ETL, evals, judges, `legion decide`, standalone scripts)—call Google's direct API (`GEMINI_API_KEY`, fallback `GOOGLE_API_KEY`) first, stripping the `google/` prefix (`google/gemini-3.8-flash` -> `gemini-3.8-flash`), using `responseSchema` for structured generation and the native decision payload for `/decisions`, and preserving thinking/effort settings.
      3. **Tier 3 — OpenRouter Failover Only (`openrouter_fallback`):** Fail over to OpenRouter (`OPENROUTER_API_KEY`, keeping `google/<slug>`, enforcing `provider.data_collection = "deny"` and `provider.require_parameters = true` with `response_format`) **only** on missing Google API key, `HTTP 402`/`429`/`RESOURCE_EXHAUSTED`, `HTTP 5xx`/timeout/transport errors, or `HTTP 404` (endpoint/model not offered on Google direct). **Never** fail over on `HTTP 400`, `401`/`403`, schema errors, or `sensitivity == "local_only"` (fail closed). Override with `GEMINI_API_ROUTING_MODE=direct_first|direct_only|openrouter_only` for testing.
 
-## 2. Model Evaluation & 8-Role Allocation Matrix
+## 2. Role-to-Slot Dispatch Rules
 
-Use [models/roles.toml](../models/roles.toml) for all OpenRouter prices.
+[models/roles.toml](../models/roles.toml) is the sole authority for model slugs, prices, and fallbacks. Apply the sensitivity and quota gates above before dispatch. For `local_only`, use `local_bounded`.
 
-| Model (`roles.toml` / Harness) | Strengths & Failure Risks | Assigned Legion Responsibilities |
+| Logical Role | Slot under `roles` | Dispatch Rule |
 |---|---|---|
-| **PRIME / INTELLECT-4** (`intellect-4` via `prime-agent`) | Zero marginal cost; 15-turn `--autonomous-gate` worktree loop; zero trunk context burn. *Risks:* external egress, requires committed `HEAD` & host network, can game unlocked gates. | **Primary & Secondary Implementer** (`nonsensitive` only), mechanical refactors, synthetic fixture/simulator builders. |
-| **Gemini Carbon** (`google/gemini-4-carbon` / `Carbon High`) | Best long-range discourse & multi-file invariant synthesis (`0.914` recall). *Risk:* expensive thinking tokens on routine edits. | **Principal Architect** (Gemini/hybrid), **Cold Code Reviewer** (reviewing Codex/`PRIME`), **Adversarial Reviewer** (`High`/`XHigh`). |
-| **Gemini Neon** (`google/gemini-4-neon` / `Neon High`) | Strongest multi-stage tool orchestration, warm KV-cache trunk stability, clean integration discipline. | **Orchestrator** (Gemini/hybrid), **Integration & Release Engineer**, complex **Primary Implementer** (`in_house`). |
-| **Gemini Helium / Hydrogen** (`Helium` / `gemini-4-hydrogen`) | Fast in-house Antigravity subagent workhorses; Hydrogen available on all plan tiers. *Risk:* shallower cross-module architectural reasoning. | **In-House Primary/Secondary Workers**, **Blind Test Designer** (`standard`), doc/schema extraction, #1 fallback when `PRIME` is blocked. |
-| **GPT Astra** (`openai/gpt-6.3-astra`, omit `temperature`) | Heavyweight formal state-machine, concurrency, and adversarial falsification reasoning. *Risk:* high cost; never use as chatty trunk. | **Principal Architect** (Codex/escalations) & **Cross-Family Adversarial Reviewer** (`xhigh`) auditing Gemini/`PRIME` milestones. |
-| **GPT Sol** (`openai/gpt-6.2-sol`, omit `temperature`) | High-efficiency frontier coder & strict structured-output reviewer. Paired with `gpt-6.1-terra` at `low` effort. | **Orchestrator** (Codex), **Primary Implementer** (`in_house`), **Blind Test Designer**, **Cross-Family Code Reviewer** for Gemini/`PRIME`. |
-| **GPT Luna** (`openai/gpt-6-luna`, omit `temperature`) | Low cost with `1.05M` ctx, tools & strict schemas. *Risk:* misses deep multi-file invariants without explicit specs. | **In-House Secondary Worker** (Codex), boilerplate/fixture tasks, ultra-cheap `in_house` fallback when `PRIME` is disallowed. |
-
-### Role-to-Slot Routing & Automatic Fallback Ladder
-
-| Logical Role | `roles.toml` Slot | `nonsensitive` Hybrid Default | `in_house` (Gemini / Codex) | Fallback on Outage, Sandbox Block, or Quota Exhaustion |
-|---|---|---|---|---|
-| **1. Orchestrator** | `legion_orchestrator` | `Gemini Neon (Medium)` | `Neon (Medium)` / `GPT-6.2-Sol` | Compact via `STATE.json` + handoff -> resume on `GPT-6.2-Sol` or `Helium (Medium)` (`lightweight`) |
-| **2. Principal Architect** | `legion_architect` | `Gemini Carbon (High)` | `Carbon (High)` / `GPT-6.3-Astra` | `GPT-6.3-Astra` <-> `Carbon (High)` -> `Claude Opus 5.5` (`high_fidelity_extraction`) |
-| **3. Primary Implementer** | `legion_prime_worker` / `inhouse` | `PRIME (intellect-4)` | `Helium (Medium)` / `GPT-6.2-Sol` | `PRIME` blocked/2-strike -> `GPT-6.2-Sol` or `Neon (Medium)` in fresh worktree |
-| **4. Secondary Workers** | `legion_prime_worker` / `secondary` | `PRIME (intellect-4)` | `Hydrogen (Medium)` / `GPT-6-Luna` | `PRIME` unavailable -> `GPT-6-Luna` or `Gemini Hydrogen (Medium)` |
-| **5. Blind Test Designer** | `legion_test_designer` | `GPT-6.2-Sol` or `Helium (Medium)` | `Helium (Medium)` / `GPT-6.2-Sol` | Swap family from implementer (`Sol` <-> `Helium (Medium)` <-> `gpt-6.1-terra`) |
-| **6. Code Reviewer** | `legion_code_reviewer` | Cross-family (`Sol` / `Neon (Medium)`) | `Neon (Medium)` / `GPT-6.2-Sol` | Single-vendor `standard`: cold `Neon (Medium)`; escalate to `Carbon (High)` only on `high-assurance` / 2-strike |
-| **7. Adversarial Reviewer** | `legion_adversarial_reviewer` | `GPT-6.3-Astra` or `Carbon (High)` | `Carbon (High)` / `GPT-6.3-Astra` | `Claude Opus 5.5` (`adversarial_auditor`) or cold `Carbon`/`Neon (XHigh)` |
-| **8. Integration & Release** | `legion_orchestrator` | `Gemini Neon (Medium)` | `Neon (Medium)` / `GPT-6.2-Sol` | Same-trunk orchestrator executes serial `legion worktree patch` + `Gate G2` |
+| Orchestrator | `legion_orchestrator` | Keep the trunk model and effort fixed. Resume from `STATE.json` and the handoff. |
+| Principal Architect | `legion_architect` | Resolve boundaries, ADRs, and Strike 2 escalations. |
+| Primary Implementer | `legion_prime_worker` or `legion_inhouse_worker` | Use PRIME only for eligible `nonsensitive` work. Use the in-house slot when PRIME is excluded or unavailable. |
+| Secondary Worker | `legion_prime_worker` or `legion_secondary_worker` | Apply the same PRIME eligibility rule to bounded refactors, boilerplate, and fixtures. |
+| Blind Test Designer | `legion_test_designer` | Supply only the contract stubs and behavioral requirements in a cold context. |
+| Code Reviewer | `legion_code_reviewer` | Review each required slice in a cold context with the tier's independence rules. |
+| Adversarial Reviewer | `legion_adversarial_reviewer` | Require cross-family review at milestones and release. |
+| Integration & Release | `legion_orchestrator` | Integrate serially on the trunk and run `Gate G2`. |
 
 - **Explicit Model & Effort Binding Rule:**
-  - Always bind `legion worker run` to `--dispatch-id <id>` from `legion route` so `(provider, model, effort)` are resolved deterministically from `roles.toml` (auto-stripping `openai/` for `codex` and `google/` for `agy`) and never fall back to local CLI defaults (such as `gpt-6.3-astra` or unpinned frontier models on routine slices).
-  - Never promote routine `standard` slice reviews to `Gemini Carbon (High)` or bypass `legion worker run` via native `invoke_subagent`, bare `codex-runner`, or bare `prime-runner`.
+  - Step down explicitly from the trunk to the routed worker slot. Bind Antigravity (`agy`) to its `Model` alias and Codex (`codex`) to its `--model` slug. Use the runner's dispatch binding for both, including same-family dispatches.
+  - Always bind `legion worker run` to `--dispatch-id <id>` from `legion route` so `(provider, model, effort)` are resolved deterministically from `roles.toml` (auto-stripping `openai/` for `codex` and `google/` for `agy`) and never fall back to local CLI defaults.
+  - Never promote routine `standard` slice reviews to high effort or bypass `legion worker run` via native `invoke_subagent`, bare `codex-runner`, or bare `prime-runner`.
 
 ## 3. Risk-Based Testing Strategy & Anti-Slop Rules
 
@@ -83,12 +72,18 @@ Match test technique to failure physics rather than line-coverage vanity targets
 - **Core Behavioral & Boundary Unit Tests (Every Slice):** Public contract inputs, state-machine transitions, off-by-one/empty/max boundaries, and explicit error variants.
 - **Property-Based, Differential & Contract Tests (`standard` / `high-assurance`):** Invariant preservation under randomized action sequences (`hypothesis` / `proptest`), serializer round-trips, differential checks against reference models, and wire/schema contract locks.
 - **Simulators, Replay, Concurrency & Fault Injection (`high-assurance`):** Deterministic clock/network simulators, recorded event-trace replay, loom/thread-interleaving stress, disk-full/timeout/corrupt-frame injection, bounded-memory exhaustion checks, and soak runs.
-- **Defect -> Regression Rule:** Every confirmed review or runtime defect must become a deterministic failing-then-passing regression test (`PYTHONHASHSEED=0` / fixed seed).
-- **Banned LLM Test Anti-Patterns (Reject in Code Review):** *(1)* Brittle exact-prose assertions on human error messages (assert error codes/types); *(2)* Tautological tests copying the implementation formula; *(3)* Over-mocking internal collaborators (`Protocol` fakes at I/O edges only); *(4)* Testing private helpers instead of observable behavior; *(5)* Meaningless `%` coverage padding; *(6)* Giant unreviewed snapshot dumps; *(7)* Vacuous assertions (`assert res is not None`, `0 == 0` on empty fixtures); *(8)* 20 near-identical parameterized clones; *(9)* Bloated E2E UI/network suites testing pure domain logic.
+- **Select tests by failure mechanism:**
+  - **Wire/schema compatibility:** Exercise the real contract or an old-reader fixture against the new output.
+  - **Assertion sensitivity:** Verify a known-good control passes and a plausible-wrong mutant or variant reaches and fails the intended invariant assertion.
+  - **Stateful or consequential writes:** Replay a saved sequence. Simulate a crash immediately after commit and retry, or deliver the same request twice. Verify the write takes effect only once.
+  - **Partial acquisition or cancellation:** Fail acquisition of the second resource or cancel mid-flight. Verify acquired resources are released and started tasks are joined.
+- **Defect -> Regression Rule:** For every reproducible defect, replay a deterministic regression test that fails before the fix and passes afterward (`PYTHONHASHSEED=0` / fixed seed). For intermittent or flaky failures, retain the raw signal, environment, and unresolved risk. Do not fabricate a deterministic test.
+- **Banned LLM Test Anti-Patterns (Reject in Code Review):** *(1)* Exact error-message assertions unless exact text is the declared public contract (otherwise assert error codes/types); *(2)* Tautological tests copying the implementation formula; *(3)* Over-mocking internal collaborators (`Protocol` fakes at I/O edges only); *(4)* Testing private helpers instead of observable behavior; *(5)* Meaningless `%` coverage padding; *(6)* Giant unreviewed snapshot dumps; *(7)* Vacuous assertions (`assert res is not None`, `0 == 0` on empty fixtures); *(8)* 20 near-identical parameterized clones; *(9)* Bloated E2E UI/network suites testing pure domain logic.
 
 ## 4. Two-Tier Automated Quality Gates
 
-1. **Gate `G1` — Fast Per-Slice Worktree Gate (`<= 30s`, runs inside every worker loop & post-apply):**
+1. **Gate `G1` — Fast Per-Slice Worktree Gate (local latency target `<= 30s`, runs inside every worker loop & post-apply):**
+   - If a required check exceeds the target, name the slower check and its blocking point explicitly in `PLAN.md`. For example, require the full typecheck to pass before patch extraction.
    - Formatting (`ruff format --check` / `cargo fmt --check`), lint (`ruff check` / `cargo clippy -- -D warnings`), compilation & strict typecheck (`mypy --strict` / `tsc --noEmit`), slice behavioral + regression tests, and deterministic diff guard (`git diff --check` + zero edits outside `owned_paths`).
 2. **Gate `G2` — Expensive Milestone & Pre-Release Gate:**
    - Lockfile & dependency integrity (`uv lock --check` / `cargo deny`), full integration/property/concurrency/fault suites, benchmark & memory-ceiling comparison against `SPEC.md` budgets, state/usage schema & egress check, ADR compliance, and cold `legion_adversarial_reviewer` sign-off.
