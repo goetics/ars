@@ -29,6 +29,7 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Combine causal deterministic math/geometry with rendered PNG/JSON state and an event-triggered LLM judge | [blueprints/deterministic_plus_llm.md](blueprints/deterministic_plus_llm.md) |
 | Implement or review web UI | [blueprints/web_interface_gates.md](blueprints/web_interface_gates.md) |
 | Create or audit charts, slides, diagrams, or interactive visualizations | [blueprints/infovis_gates.md](blueprints/infovis_gates.md) |
+| Choose graph storage, constraint DAGs, code or passage retrieval, or agent control | [blueprints/graphs_and_constraint_dags.md](blueprints/graphs_and_constraint_dags.md) |
 
 ## 3. Prompting, Extraction & Evaluation Mechanics
 
@@ -73,7 +74,6 @@ Read **only** the 1–2 files matching your active task. Do not bulk-load this r
 | Load isolated Worktree Worker, Blind Test, Cold/Adversarial Review, or Patch prompts | [legion/prompts_workers.md](legion/prompts_workers.md) |
 
 ## Non-Negotiable Baseline Rules
-
 1. **Bind to role slots, never raw slugs:** Resolve models via [models/roles.toml](models/roles.toml) and verify zero matches in [models/lint_rules.toml](models/lint_rules.toml).
 2. **Require OpenRouter parameter enforcement:** Every OpenRouter call sends `provider.data_collection = "deny"`; any call sending `response_format` also sends `provider.require_parameters = true`. See [request boundaries](patterns/structured_extraction.md#request-boundaries).
 3. **Never route OCR or JSON judgment to `image_gen_assets`:** `google/gemini-nano-banana-*` is an asset generator (`-3` lacks `structured_outputs`); use `dense_chart_vision`.
