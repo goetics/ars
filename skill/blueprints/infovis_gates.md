@@ -12,6 +12,6 @@ Load only rules for the active medium; never leak web widgets into static media:
 
 ## 2. Universal Non-Negotiable Gates
 
-1. **Data & Provenance:** Match principal `<svg>` and synchronized HTML `<table>` on every entity value, unit, denominator (`n`, `N`), uncertainty bound, source ID, and revision. Distinguish `observed`, `known_absent`, and `unknown`.
+1. **Data & Provenance:** Match principal `<svg>` and synchronized HTML `<table>` on every entity value, unit, denominator (`n`, `N`), uncertainty bound, source ID, and supplied revision (write `unspecified`/`unknown` if omitted—never fabricate revisions or label synthetic data as empirical). Distinguish `observed`, `known_absent`, and `unknown`.
 2. **Accessibility:** Principal `<svg>` requires non-empty `<title>` and `<desc>`; meet WCAG 2.2 AA contrast; never encode status or category by color alone.
 3. **Deterministic Gate First:** Run offline Chromium + `axe-core` + data/layout parity checks before multimodal review; cap repair at 1 bounded pass.
